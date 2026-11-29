@@ -216,16 +216,32 @@ export function VoicePanel({ defaultShared = false }: { defaultShared?: boolean 
 
   return (
     <div className="rounded-2xl border bg-accent/40 p-5 shadow-soft">
-      <div className="flex items-center justify-between gap-3">
-        <div className="min-w-0">
-          <h3 className="font-display text-lg font-semibold">Say it</h3>
-          <p className="text-sm text-muted-foreground">e.g. "Salary 50,000 and paid EMI 10,000"</p>
+      <h3 className="text-center font-display text-lg font-semibold">Say it</h3>
+      <p className="mt-1 text-center text-sm text-muted-foreground">e.g. "Salary 50,000 and paid EMI 10,000"</p>
+      <div className="mt-5 flex justify-center">
+        <div className="relative">
+          {listening && <span aria-hidden className="absolute inset-0 animate-ping rounded-full bg-destructive/25" />}
+          <button
+            type="button"
+            onClick={toggle}
+            disabled={!supported}
+            aria-label={listening ? "Stop speaking" : "Speak your entry"}
+            aria-pressed={listening}
+            className={`relative grid size-24 place-items-center rounded-full text-primary-foreground shadow-soft transition active:scale-95 disabled:cursor-not-allowed disabled:opacity-40 ${
+              listening ? "bg-destructive hover:bg-destructive/90" : "bg-primary hover:bg-primary/90"
+            }`}
+          >
+            {listening ? <MicOff className="size-10" /> : <Mic className="size-10" />}
+          </button>
         </div>
-        <Button type="button" onClick={toggle} disabled={!supported} variant={listening ? "destructive" : "default"} className="shrink-0 rounded-full">
-          {listening ? <MicOff /> : <Mic />} {listening ? "Stop" : "Speak"}
-        </Button>
       </div>
-      {!supported && <p className="mt-2 text-xs text-muted-foreground">Voice isn't supported in this browser. Try Chrome, or type below.</p>}
+      <p className={`mt-3 text-center text-sm font-medium ${listening ? "text-destructive" : "text-muted-foreground"}`}>
+        {listening
+          ? "Listening… tap the mic to stop"
+          : supported
+            ? "Tap the mic and speak your entry"
+            : "Voice isn't supported in this browser. Try Chrome, or type below."}
+      </p>
       <textarea
         aria-label="Spoken text"
         value={text}
