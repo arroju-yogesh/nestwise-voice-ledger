@@ -20,4 +20,11 @@ describe("parseVoiceText", () => {
   it("understands lakh", () => {
     expect(parseVoiceText("bonus of 1 lakh")[0]).toMatchObject({ kind: "income", amount: 100000 });
   });
+  it("recognizes the requested Hindi and Telugu transliterations", () => {
+    const r = parseVoiceText("tankhwah 50,000 and kiraya 15,000");
+    expect(r.map((e) => [e.kind, e.amount, e.category])).toEqual([
+      ["income", 50000, "Salary"],
+      ["expense", 15000, "Rent"],
+    ]);
+  });
 });

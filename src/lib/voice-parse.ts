@@ -1,7 +1,7 @@
 export type ParsedEntry = { kind: "income" | "expense"; amount: number; category: string; note: string };
 
 const INCOME: [RegExp, string][] = [
-  [/\bsalar(y|ies)\b/, "Salary"],
+  [/\b(salar(y|ies)|tankhwah)\b/, "Salary"],
   [/\bbonus\b/, "Bonus"],
   [/\b(freelanc\w*|side income)\b/, "Freelance"],
   [/\binterest\b/, "Interest"],
@@ -13,7 +13,7 @@ const INCOME: [RegExp, string][] = [
 const EXPENSE: [RegExp, string][] = [
   [/\bemis?\b/, "EMI"],
   [/\bloan\b/, "Loan"],
-  [/\brent\b/, "Rent"],
+  [/\b(rent|kiraya)\b/, "Rent"],
   [/\b(grocer(y|ies)|vegetables?|milk)\b/, "Groceries"],
   [/\b(electricity|water|gas|internet|wifi|phone|mobile|recharge|bills?)\b/, "Bills"],
   [/\b(petrol|diesel|fuel|cab|taxi|uber|ola|bus|train|metro|travel)\b/, "Transport"],

@@ -2,7 +2,7 @@ import { useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
-import { CategoryBars, EntryForm, EntryList, MonthPicker, SummaryCards, VoicePanel, monthRange, thisMonth, type Entry } from "@/components/money/money";
+import { CategoryBars, EntryForm, EntryList, MonthlyComparison, MonthPicker, SummaryCards, VoicePanel, monthRange, previousMonth, thisMonth, type Entry } from "@/components/money/money";
 
 export const Route = createFileRoute("/_authenticated/dashboard")({
   head: () => ({
@@ -22,7 +22,9 @@ function Personal() {
   const { user } = Route.useRouteContext();
   const [month, setMonth] = useState(thisMonth());
   const { start, end } = monthRange(month);
-  const { data: entries = [] } = useQuery({
+  const lastMonth = previousMonth(month);
+  const previousRange = monthRange(lastMonth);
+  const entriesQuery = useQuery({
     queryKey: ["entries", "me", user.id, month],
     queryFn: async () => {
       const { data, error } = await supabase.from("entries").select("*").eq("user_id", user.id)
@@ -31,6 +33,17 @@ function Personal() {
       return data as Entry[];
     },
   });
+  const previousQuery = useQuery({
+    queryKey: ["entries", "me", user.id, lastMonth],
+    queryFn: async () => {
+      const { data, error } = await supabase.from("entries").select("*").eq("user_id", user.id)
+        .gte("entry_date", previousRange.start).lt("entry_date", previousRange.end).order("entry_date", { ascending: false });
+      if (error) throw error;
+      return data as Entry[];
+    },
+  });
+  const entries = entriesQuery.data ?? [];
+  const previousEntries = previousQuery.data ?? [];
 
   return (
     <div className="space-y-5">
@@ -42,6 +55,7 @@ function Personal() {
         <MonthPicker value={month} onChange={setMonth} />
       </div>
       <SummaryCards entries={entries} />
+      {!entriesQuery.isLoading && !previousQuery.isLoading && <MonthlyComparison entries={entries} previousEntries={previousEntries} />}
       <div className="grid gap-5 md:grid-cols-2">
         <VoicePanel />
         <EntryForm />

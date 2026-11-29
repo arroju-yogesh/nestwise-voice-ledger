@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Mic, MicOff, Trash2, TrendingDown, TrendingUp, Wallet } from "lucide-react";
+import { Mic, MicOff, Pencil, Trash2, TrendingDown, TrendingUp, Wallet } from "lucide-react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
@@ -23,6 +23,11 @@ export const inr = (n: number) =>
 
 export const thisMonth = () => new Date().toISOString().slice(0, 7);
 
+export function previousMonth(month: string) {
+  const [year = 2000, monthNumber = 1] = month.split("-").map(Number);
+  return new Date(Date.UTC(year, monthNumber - 2, 1)).toISOString().slice(0, 7);
+}
+
 export function monthRange(month: string) {
   const [y, m] = month.split("-").map(Number);
   const start = `${month}-01`;
@@ -38,6 +43,30 @@ export function totals(entries: Entry[]) {
     else expense += Number(e.amount);
   }
   return { income, expense, balance: income - expense };
+}
+
+export function expenseChange(entries: Entry[], previousEntries: Entry[]) {
+  const expenseTotal = (rows: Entry[]) =>
+    rows.reduce((sum, entry) => sum + (entry.kind === "expense" ? Number(entry.amount) : 0), 0);
+  return expenseTotal(entries) - expenseTotal(previousEntries);
+}
+
+export function MonthlyComparison({ entries, previousEntries }: { entries: Entry[]; previousEntries: Entry[] }) {
+  const difference = expenseChange(entries, previousEntries);
+  const Icon = difference < 0 ? TrendingDown : difference > 0 ? TrendingUp : Wallet;
+  const color = difference < 0 ? "text-income" : difference > 0 ? "text-expense" : "text-muted-foreground";
+  const message = difference < 0
+    ? `You spent ${inr(Math.abs(difference))} less than last month.`
+    : difference > 0
+      ? `You spent ${inr(difference)} more than last month.`
+      : "Your spending is unchanged from last month.";
+
+  return (
+    <div aria-live="polite" className="flex items-center gap-3 rounded-lg border bg-accent/30 px-4 py-3 text-sm">
+      <Icon aria-hidden="true" className={`size-5 shrink-0 ${color}`} />
+      <p className={color}>{message}</p>
+    </div>
+  );
 }
 
 export function SummaryCards({ entries }: { entries: Entry[] }) {
@@ -93,6 +122,15 @@ export function CategoryBars({ entries, title = "Where the money went" }: { entr
 const CATEGORIES = {
   income: ["Salary", "Bonus", "Freelance", "Interest", "Rental income", "Refund", "Income"],
   expense: ["EMI", "Loan", "Rent", "Groceries", "Bills", "Transport", "Education", "Health", "Insurance", "Food", "Shopping", "Entertainment", "Other"],
+};
+
+type EditDraft = {
+  id: string;
+  kind: "income" | "expense";
+  amount: string;
+  category: string;
+  note: string;
+  entry_date: string;
 };
 
 function useSaveEntries() {
@@ -283,12 +321,31 @@ export function VoicePanel({ defaultShared = false }: { defaultShared?: boolean 
 
 export function EntryList({ entries, meId, names }: { entries: Entry[]; meId: string; names?: Record<string, string> }) {
   const qc = useQueryClient();
+  const [editing, setEditing] = useState<EditDraft | null>(null);
   const del = useMutation({
     mutationFn: async (id: string) => {
       const { error } = await supabase.from("entries").delete().eq("id", id);
       if (error) throw error;
     },
     onSuccess: () => qc.invalidateQueries({ queryKey: ["entries"] }),
+  });
+  const edit = useMutation({
+    mutationFn: async (draft: EditDraft) => {
+      const { error } = await supabase.from("entries").update({
+        kind: draft.kind,
+        amount: Number(draft.amount),
+        category: draft.category,
+        note: draft.note,
+        entry_date: draft.entry_date,
+      }).eq("id", draft.id);
+      if (error) throw error;
+    },
+    onSuccess: () => {
+      setEditing(null);
+      qc.invalidateQueries({ queryKey: ["entries"] });
+      toast.success("Entry updated");
+    },
+    onError: (e: Error) => toast.error(e.message),
   });
   const toggle = useMutation({
     mutationFn: async (e: Entry) => {
@@ -305,7 +362,7 @@ export function EntryList({ entries, meId, names }: { entries: Entry[]; meId: st
       ) : (
         <ul className="mt-3 divide-y">
           {entries.map((e) => (
-            <li key={e.id} className="grid grid-cols-[minmax(0,1fr)_auto_auto_auto] items-center gap-3 py-2.5">
+            <li key={e.id} className="grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-x-3 gap-y-2 py-2.5">
               <div className="min-w-0">
                 <div className="truncate text-sm font-medium">
                   {e.category}
@@ -316,20 +373,77 @@ export function EntryList({ entries, meId, names }: { entries: Entry[]; meId: st
               <span className={`text-sm font-semibold ${e.kind === "income" ? "text-income" : "text-expense"}`}>
                 {e.kind === "income" ? "+" : "−"}{inr(Number(e.amount))}
               </span>
-              {e.user_id === meId && !names ? (
-                <button
-                  onClick={() => toggle.mutate(e)}
-                  title={e.shared ? "Shown in family group. Click to keep private." : "Private. Click to include in family group."}
-                  className={`rounded-full px-2 py-0.5 text-xs font-medium ${e.shared ? "bg-primary/15 text-primary" : "bg-muted text-muted-foreground"}`}
+              <div className="flex items-center justify-end gap-1">
+                {e.user_id === meId && !names && (
+                  <button
+                    onClick={() => toggle.mutate(e)}
+                    title={e.shared ? "Shown in family group. Click to keep private." : "Private. Click to include in family group."}
+                    className={`rounded-full px-2 py-0.5 text-xs font-medium ${e.shared ? "bg-primary/15 text-primary" : "bg-muted text-muted-foreground"}`}
+                  >
+                    {e.shared ? "Family" : "Private"}
+                  </button>
+                )}
+                {e.user_id === meId && (
+                  <>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon"
+                      aria-label="Edit entry"
+                      title="Edit entry"
+                      onClick={() => setEditing({
+                        id: e.id,
+                        kind: e.kind === "income" ? "income" : "expense",
+                        amount: String(e.amount),
+                        category: e.category,
+                        note: e.note,
+                        entry_date: e.entry_date,
+                      })}
+                    >
+                      <Pencil className="size-4" />
+                    </Button>
+                    <Button type="button" variant="ghost" size="icon" aria-label="Delete entry" onClick={() => del.mutate(e.id)}>
+                      <Trash2 className="size-4" />
+                    </Button>
+                  </>
+                )}
+              </div>
+              {editing?.id === e.id && (
+                <form
+                  className="col-span-full grid gap-3 border-t pt-3 sm:grid-cols-2 lg:grid-cols-3"
+                  onSubmit={(event) => {
+                    event.preventDefault();
+                    if (!(Number(editing.amount) > 0)) {
+                      toast.error("Enter an amount above 0");
+                      return;
+                    }
+                    edit.mutate(editing);
+                  }}
                 >
-                  {e.shared ? "Family" : "Private"}
-                </button>
-              ) : <span />}
-              {e.user_id === meId ? (
-                <button aria-label="Delete entry" onClick={() => del.mutate(e.id)} className="text-muted-foreground hover:text-destructive">
-                  <Trash2 className="size-4" />
-                </button>
-              ) : <span className="size-4" />}
+                  <select
+                    aria-label="Edit type"
+                    value={editing.kind}
+                    onChange={(event) => {
+                      const kind = event.target.value === "income" ? "income" : "expense";
+                      setEditing((current) => current ? { ...current, kind, category: kind === "income" ? "Salary" : "Other" } : current);
+                    }}
+                    className="h-9 rounded-md border bg-background px-3 text-sm"
+                  >
+                    <option value="expense">Expense</option>
+                    <option value="income">Income</option>
+                  </select>
+                  <Input aria-label="Edit amount" type="number" min="0.01" step="any" value={editing.amount} onChange={(event) => setEditing({ ...editing, amount: event.target.value })} />
+                  <select aria-label="Edit category" value={editing.category} onChange={(event) => setEditing({ ...editing, category: event.target.value })} className="h-9 rounded-md border bg-background px-3 text-sm">
+                    {CATEGORIES[editing.kind].map((category) => <option key={category}>{category}</option>)}
+                  </select>
+                  <Input aria-label="Edit note" value={editing.note} onChange={(event) => setEditing({ ...editing, note: event.target.value })} />
+                  <Input aria-label="Edit date" type="date" value={editing.entry_date} onChange={(event) => setEditing({ ...editing, entry_date: event.target.value })} />
+                  <div className="flex gap-2 sm:col-span-2 lg:col-span-3">
+                    <Button type="submit" disabled={edit.isPending}>Save changes</Button>
+                    <Button type="button" variant="secondary" onClick={() => setEditing(null)}>Cancel</Button>
+                  </div>
+                </form>
+              )}
             </li>
           ))}
         </ul>

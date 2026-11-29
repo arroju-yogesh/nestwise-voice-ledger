@@ -6,7 +6,7 @@ import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { CategoryBars, EntryList, MonthPicker, SummaryCards, VoicePanel, inr, monthRange, thisMonth, totals, type Entry } from "@/components/money/money";
+import { CategoryBars, EntryList, MonthlyComparison, MonthPicker, SummaryCards, VoicePanel, inr, monthRange, previousMonth, thisMonth, totals, type Entry } from "@/components/money/money";
 
 export const Route = createFileRoute("/_authenticated/family")({
   head: () => ({
@@ -87,6 +87,8 @@ function NoGroup({ onDone }: { onDone: () => void }) {
 function GroupView({ group, meId }: { group: { id: string; name: string; join_code: string }; meId: string }) {
   const [month, setMonth] = useState(thisMonth());
   const { start, end } = monthRange(month);
+  const lastMonth = previousMonth(month);
+  const previousRange = monthRange(lastMonth);
   const members = useQuery({
     queryKey: ["members", group.id],
     queryFn: async () => {
@@ -98,7 +100,7 @@ function GroupView({ group, meId }: { group: { id: string; name: string; join_co
     },
   });
   const ids = members.data?.map((m) => m.id) ?? [];
-  const { data: entries = [] } = useQuery({
+  const entriesQuery = useQuery({
     queryKey: ["entries", "group", group.id, month, ids.join(",")],
     enabled: ids.length > 0,
     queryFn: async () => {
@@ -108,6 +110,18 @@ function GroupView({ group, meId }: { group: { id: string; name: string; join_co
       return data as Entry[];
     },
   });
+  const previousQuery = useQuery({
+    queryKey: ["entries", "group", group.id, lastMonth, ids.join(",")],
+    enabled: ids.length > 0,
+    queryFn: async () => {
+      const { data, error } = await supabase.from("entries").select("*").in("user_id", ids).eq("shared", true)
+        .gte("entry_date", previousRange.start).lt("entry_date", previousRange.end).order("entry_date", { ascending: false });
+      if (error) throw error;
+      return data as Entry[];
+    },
+  });
+  const entries = entriesQuery.data ?? [];
+  const previousEntries = previousQuery.data ?? [];
   const names = Object.fromEntries((members.data ?? []).map((m) => [m.id, m.name]));
 
   return (
@@ -126,6 +140,7 @@ function GroupView({ group, meId }: { group: { id: string; name: string; join_co
       </div>
       <p className="text-sm text-muted-foreground">Only entries members choose to include in the family group appear here.</p>
       <SummaryCards entries={entries} />
+      {!members.isLoading && !entriesQuery.isLoading && !previousQuery.isLoading && <MonthlyComparison entries={entries} previousEntries={previousEntries} />}
       <div className="rounded-2xl border bg-card p-5 shadow-soft">
         <h3 className="font-display text-lg font-semibold">By member</h3>
         <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
