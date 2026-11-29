@@ -1,0 +1,297 @@
+import { useEffect, useRef, useState } from "react";
+import { Mic, MicOff, Trash2, TrendingDown, TrendingUp, Wallet } from "lucide-react";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { toast } from "sonner";
+import { supabase } from "@/integrations/supabase/client";
+import { parseVoiceText, type ParsedEntry } from "@/lib/voice-parse";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+
+export type Entry = {
+  id: string;
+  user_id: string;
+  kind: string;
+  amount: number;
+  category: string;
+  note: string;
+  entry_date: string;
+};
+
+export const inr = (n: number) =>
+  "₹" + n.toLocaleString("en-IN", { maximumFractionDigits: 0 });
+
+export const thisMonth = () => new Date().toISOString().slice(0, 7);
+
+export function monthRange(month: string) {
+  const [y, m] = month.split("-").map(Number);
+  const start = `${month}-01`;
+  const end = new Date(Date.UTC(y ?? 2000, m ?? 1, 1)).toISOString().slice(0, 10);
+  return { start, end };
+}
+
+export function totals(entries: Entry[]) {
+  let income = 0;
+  let expense = 0;
+  for (const e of entries) {
+    if (e.kind === "income") income += Number(e.amount);
+    else expense += Number(e.amount);
+  }
+  return { income, expense, balance: income - expense };
+}
+
+export function SummaryCards({ entries }: { entries: Entry[] }) {
+  const t = totals(entries);
+  const items = [
+    { label: "Total income", value: t.income, icon: TrendingUp, cls: "text-income" },
+    { label: "Total expenses", value: t.expense, icon: TrendingDown, cls: "text-expense" },
+    { label: "Saved this month", value: t.balance, icon: Wallet, cls: t.balance >= 0 ? "text-foreground" : "text-expense" },
+  ];
+  return (
+    <div className="grid gap-3 sm:grid-cols-3">
+      {items.map((i) => (
+        <div key={i.label} className="rounded-2xl border bg-card p-5 shadow-soft">
+          <div className="flex items-center gap-2 text-sm text-muted-foreground">
+            <i.icon className="size-4" /> {i.label}
+          </div>
+          <div className={`mt-2 font-display text-3xl font-semibold ${i.cls}`}>{inr(i.value)}</div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+export function CategoryBars({ entries, title = "Where the money went" }: { entries: Entry[]; title?: string }) {
+  const map = new Map<string, number>();
+  for (const e of entries) if (e.kind === "expense") map.set(e.category, (map.get(e.category) ?? 0) + Number(e.amount));
+  const rows = [...map.entries()].sort((a, b) => b[1] - a[1]);
+  const max = rows[0]?.[1] ?? 1;
+  return (
+    <div className="rounded-2xl border bg-card p-5 shadow-soft">
+      <h3 className="font-display text-lg font-semibold">{title}</h3>
+      {rows.length === 0 ? (
+        <p className="mt-3 text-sm text-muted-foreground">No expenses this month yet.</p>
+      ) : (
+        <ul className="mt-4 space-y-3">
+          {rows.map(([cat, amt]) => (
+            <li key={cat}>
+              <div className="flex justify-between text-sm">
+                <span>{cat}</span>
+                <span className="font-medium">{inr(amt)}</span>
+              </div>
+              <div className="mt-1 h-2 rounded-full bg-muted">
+                <div className="h-2 rounded-full bg-expense" style={{ width: `${(amt / max) * 100}%` }} />
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+const CATEGORIES = {
+  income: ["Salary", "Bonus", "Freelance", "Interest", "Rental income", "Refund", "Income"],
+  expense: ["EMI", "Loan", "Rent", "Groceries", "Bills", "Transport", "Education", "Health", "Insurance", "Food", "Shopping", "Entertainment", "Other"],
+};
+
+function useSaveEntries() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (rows: (ParsedEntry & { entry_date: string })[]) => {
+      const { data: u } = await supabase.auth.getUser();
+      if (!u.user) throw new Error("Please sign in again");
+      const { error } = await supabase.from("entries").insert(rows.map((r) => ({ ...r, user_id: u.user!.id })));
+      if (error) throw error;
+    },
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["entries"] }),
+    onError: (e: Error) => toast.error(e.message),
+  });
+}
+
+export function EntryForm() {
+  const [kind, setKind] = useState<"income" | "expense">("expense");
+  const [amount, setAmount] = useState("");
+  const [category, setCategory] = useState("Other");
+  const [note, setNote] = useState("");
+  const [date, setDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const save = useSaveEntries();
+
+  return (
+    <form
+      className="rounded-2xl border bg-card p-5 shadow-soft"
+      onSubmit={(e) => {
+        e.preventDefault();
+        const n = Number(amount);
+        if (!(n > 0)) { toast.error("Enter an amount above 0"); return; }
+        save.mutate([{ kind, amount: n, category, note, entry_date: date }], {
+          onSuccess: () => {
+            setAmount("");
+            setNote("");
+            toast.success("Saved");
+          },
+        });
+      }}
+    >
+      <h3 className="font-display text-lg font-semibold">Add manually</h3>
+      <div className="mt-3 grid grid-cols-2 gap-1 rounded-xl bg-muted p-1">
+        {(["expense", "income"] as const).map((k) => (
+          <button
+            key={k}
+            type="button"
+            onClick={() => {
+              setKind(k);
+              setCategory(k === "income" ? "Salary" : "Other");
+            }}
+            className={`rounded-lg py-2 text-sm font-medium capitalize ${kind === k ? "bg-card shadow-soft" : "text-muted-foreground"}`}
+          >
+            {k}
+          </button>
+        ))}
+      </div>
+      <div className="mt-3 grid gap-3 sm:grid-cols-2">
+        <Input aria-label="Amount" type="number" inputMode="decimal" placeholder="Amount (₹)" value={amount} onChange={(e) => setAmount(e.target.value)} />
+        <select aria-label="Category" value={category} onChange={(e) => setCategory(e.target.value)} className="h-9 rounded-md border bg-background px-3 text-sm">
+          {CATEGORIES[kind].map((c) => (
+            <option key={c}>{c}</option>
+          ))}
+        </select>
+        <Input aria-label="Note" placeholder="Note (optional)" value={note} onChange={(e) => setNote(e.target.value)} />
+        <Input aria-label="Date" type="date" value={date} onChange={(e) => setDate(e.target.value)} />
+      </div>
+      <Button className="mt-4 w-full" disabled={save.isPending}>Save entry</Button>
+    </form>
+  );
+}
+
+type SR = { start: () => void; stop: () => void; lang: string; interimResults: boolean; continuous: boolean; onresult: ((e: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void) | null; onend: (() => void) | null; onerror: (() => void) | null };
+
+export function VoicePanel() {
+  const [text, setText] = useState("");
+  const [listening, setListening] = useState(false);
+  const [supported, setSupported] = useState(true);
+  const recRef = useRef<SR | null>(null);
+  const save = useSaveEntries();
+  const parsed = parseVoiceText(text);
+
+  useEffect(() => {
+    const w = window as unknown as Record<string, unknown>;
+    if (!w["SpeechRecognition"] && !w["webkitSpeechRecognition"]) setSupported(false);
+  }, []);
+
+  function toggle() {
+    if (listening) { recRef.current?.stop(); return; }
+    const w = window as unknown as Record<string, new () => SR>;
+    const Ctor = w["SpeechRecognition"] ?? w["webkitSpeechRecognition"];
+    if (!Ctor) return;
+    const rec = new Ctor();
+    rec.lang = "en-IN";
+    rec.interimResults = false;
+    rec.continuous = false;
+    rec.onresult = (e) => {
+      const t = Array.from(e.results).map((r) => r[0]?.transcript ?? "").join(" ");
+      setText((prev) => (prev ? prev + ". " : "") + t);
+    };
+    rec.onend = () => setListening(false);
+    rec.onerror = () => {
+      setListening(false);
+      toast.error("Couldn't hear you. Check microphone permission.");
+    };
+    recRef.current = rec;
+    rec.start();
+    setListening(true);
+  }
+
+  return (
+    <div className="rounded-2xl border bg-accent/40 p-5 shadow-soft">
+      <div className="flex items-center justify-between gap-3">
+        <div className="min-w-0">
+          <h3 className="font-display text-lg font-semibold">Say it</h3>
+          <p className="text-sm text-muted-foreground">e.g. "Salary 50,000 and paid EMI 10,000"</p>
+        </div>
+        <Button type="button" onClick={toggle} disabled={!supported} variant={listening ? "destructive" : "default"} className="shrink-0 rounded-full">
+          {listening ? <MicOff /> : <Mic />} {listening ? "Stop" : "Speak"}
+        </Button>
+      </div>
+      {!supported && <p className="mt-2 text-xs text-muted-foreground">Voice isn't supported in this browser. Try Chrome, or type below.</p>}
+      <textarea
+        aria-label="Spoken text"
+        value={text}
+        onChange={(e) => setText(e.target.value)}
+        placeholder="Your words appear here. You can also type."
+        className="mt-3 min-h-20 w-full rounded-md border bg-background p-3 text-sm"
+      />
+      {parsed.length > 0 && (
+        <div className="mt-3 space-y-2">
+          {parsed.map((p, i) => (
+            <div key={i} className="flex items-center justify-between rounded-lg bg-card px-3 py-2 text-sm">
+              <span>
+                <span className={`mr-2 rounded px-1.5 py-0.5 text-xs font-medium ${p.kind === "income" ? "bg-income/15 text-income" : "bg-expense/15 text-expense"}`}>
+                  {p.kind}
+                </span>
+                {p.category}
+              </span>
+              <span className="font-medium">{inr(p.amount)}</span>
+            </div>
+          ))}
+          <Button
+            className="w-full"
+            disabled={save.isPending}
+            onClick={() =>
+              save.mutate(
+                parsed.map((p) => ({ ...p, entry_date: new Date().toISOString().slice(0, 10) })),
+                { onSuccess: () => { setText(""); toast.success(`Saved ${parsed.length} entries`); } },
+              )
+            }
+          >
+            Save {parsed.length} {parsed.length === 1 ? "entry" : "entries"}
+          </Button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+export function EntryList({ entries, meId, names }: { entries: Entry[]; meId: string; names?: Record<string, string> }) {
+  const qc = useQueryClient();
+  const del = useMutation({
+    mutationFn: async (id: string) => {
+      const { error } = await supabase.from("entries").delete().eq("id", id);
+      if (error) throw error;
+    },
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["entries"] }),
+  });
+  return (
+    <div className="rounded-2xl border bg-card p-5 shadow-soft">
+      <h3 className="font-display text-lg font-semibold">Entries</h3>
+      {entries.length === 0 ? (
+        <p className="mt-3 text-sm text-muted-foreground">Nothing added for this month.</p>
+      ) : (
+        <ul className="mt-3 divide-y">
+          {entries.map((e) => (
+            <li key={e.id} className="grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-3 py-2.5">
+              <div className="min-w-0">
+                <div className="truncate text-sm font-medium">
+                  {e.category}
+                  {names && <span className="ml-2 text-xs text-muted-foreground">· {names[e.user_id] ?? "Member"}</span>}
+                </div>
+                <div className="truncate text-xs text-muted-foreground">{e.entry_date}{e.note ? ` · ${e.note}` : ""}</div>
+              </div>
+              <span className={`text-sm font-semibold ${e.kind === "income" ? "text-income" : "text-expense"}`}>
+                {e.kind === "income" ? "+" : "−"}{inr(Number(e.amount))}
+              </span>
+              {e.user_id === meId ? (
+                <button aria-label="Delete entry" onClick={() => del.mutate(e.id)} className="text-muted-foreground hover:text-destructive">
+                  <Trash2 className="size-4" />
+                </button>
+              ) : <span className="size-4" />}
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+export function MonthPicker({ value, onChange }: { value: string; onChange: (v: string) => void }) {
+  return <Input aria-label="Month" type="month" value={value} onChange={(e) => onChange(e.target.value || thisMonth())} className="w-44" />;
+}
