@@ -4,6 +4,7 @@ import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import illustration from "@/assets/login-illustration.jpg";
 
 export const Route = createFileRoute("/auth")({
   head: () => ({
@@ -47,7 +48,11 @@ function Auth() {
   }
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-background px-4">
+    <div className="grid min-h-screen bg-background lg:grid-cols-2">
+      <div className="hidden bg-accent lg:block">
+        <img src={illustration} alt="Colleagues reviewing a budget together and a woman checking her expenses on her phone" width={896} height={1152} fetchPriority="high" className="h-full max-h-screen w-full object-cover" />
+      </div>
+      <div className="flex items-center justify-center px-4 py-10">
       <div className="w-full max-w-sm">
         <h1 className="text-center font-display text-4xl font-semibold">Gharkhata</h1>
         <p className="mt-1 text-center text-sm text-muted-foreground">Track your money, on your own or with your family.</p>
@@ -66,6 +71,7 @@ function Auth() {
             </form>
           )}
         </div>
+      </div>
       </div>
     </div>
   );

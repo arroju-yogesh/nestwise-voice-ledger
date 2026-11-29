@@ -15,6 +15,7 @@ export type Entry = {
   category: string;
   note: string;
   entry_date: string;
+  shared: boolean;
 };
 
 export const inr = (n: number) =>
@@ -97,7 +98,7 @@ const CATEGORIES = {
 function useSaveEntries() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: async (rows: (ParsedEntry & { entry_date: string })[]) => {
+    mutationFn: async (rows: (ParsedEntry & { entry_date: string; shared: boolean })[]) => {
       const { data: u } = await supabase.auth.getUser();
       if (!u.user) throw new Error("Please sign in again");
       const { error } = await supabase.from("entries").insert(rows.map((r) => ({ ...r, user_id: u.user!.id })));
@@ -114,6 +115,7 @@ export function EntryForm() {
   const [category, setCategory] = useState("Other");
   const [note, setNote] = useState("");
   const [date, setDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [shared, setShared] = useState(false);
   const save = useSaveEntries();
 
   return (
@@ -123,7 +125,7 @@ export function EntryForm() {
         e.preventDefault();
         const n = Number(amount);
         if (!(n > 0)) { toast.error("Enter an amount above 0"); return; }
-        save.mutate([{ kind, amount: n, category, note, entry_date: date }], {
+        save.mutate([{ kind, amount: n, category, note, entry_date: date, shared }], {
           onSuccess: () => {
             setAmount("");
             setNote("");
@@ -158,14 +160,25 @@ export function EntryForm() {
         <Input aria-label="Note" placeholder="Note (optional)" value={note} onChange={(e) => setNote(e.target.value)} />
         <Input aria-label="Date" type="date" value={date} onChange={(e) => setDate(e.target.value)} />
       </div>
-      <Button className="mt-4 w-full" disabled={save.isPending}>Save entry</Button>
+      <ShareToggle checked={shared} onChange={setShared} />
+      <Button className="mt-3 w-full" disabled={save.isPending}>Save entry</Button>
     </form>
   );
 }
 
 type SR = { start: () => void; stop: () => void; lang: string; interimResults: boolean; continuous: boolean; onresult: ((e: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void) | null; onend: (() => void) | null; onerror: (() => void) | null };
 
-export function VoicePanel() {
+function ShareToggle({ checked, onChange }: { checked: boolean; onChange: (v: boolean) => void }) {
+  return (
+    <label className="mt-3 flex items-center gap-2 text-sm">
+      <input type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} className="size-4 accent-primary" />
+      Include in family group
+    </label>
+  );
+}
+
+export function VoicePanel({ defaultShared = false }: { defaultShared?: boolean }) {
+  const [shared, setShared] = useState(defaultShared);
   const [text, setText] = useState("");
   const [listening, setListening] = useState(false);
   const [supported, setSupported] = useState(true);
@@ -233,12 +246,13 @@ export function VoicePanel() {
               <span className="font-medium">{inr(p.amount)}</span>
             </div>
           ))}
+          <ShareToggle checked={shared} onChange={setShared} />
           <Button
             className="w-full"
             disabled={save.isPending}
             onClick={() =>
               save.mutate(
-                parsed.map((p) => ({ ...p, entry_date: new Date().toISOString().slice(0, 10) })),
+                parsed.map((p) => ({ ...p, entry_date: new Date().toISOString().slice(0, 10), shared })),
                 { onSuccess: () => { setText(""); toast.success(`Saved ${parsed.length} entries`); } },
               )
             }
@@ -260,6 +274,13 @@ export function EntryList({ entries, meId, names }: { entries: Entry[]; meId: st
     },
     onSuccess: () => qc.invalidateQueries({ queryKey: ["entries"] }),
   });
+  const toggle = useMutation({
+    mutationFn: async (e: Entry) => {
+      const { error } = await supabase.from("entries").update({ shared: !e.shared }).eq("id", e.id);
+      if (error) throw error;
+    },
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["entries"] }),
+  });
   return (
     <div className="rounded-2xl border bg-card p-5 shadow-soft">
       <h3 className="font-display text-lg font-semibold">Entries</h3>
@@ -268,7 +289,7 @@ export function EntryList({ entries, meId, names }: { entries: Entry[]; meId: st
       ) : (
         <ul className="mt-3 divide-y">
           {entries.map((e) => (
-            <li key={e.id} className="grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-3 py-2.5">
+            <li key={e.id} className="grid grid-cols-[minmax(0,1fr)_auto_auto_auto] items-center gap-3 py-2.5">
               <div className="min-w-0">
                 <div className="truncate text-sm font-medium">
                   {e.category}
@@ -279,6 +300,15 @@ export function EntryList({ entries, meId, names }: { entries: Entry[]; meId: st
               <span className={`text-sm font-semibold ${e.kind === "income" ? "text-income" : "text-expense"}`}>
                 {e.kind === "income" ? "+" : "−"}{inr(Number(e.amount))}
               </span>
+              {e.user_id === meId && !names ? (
+                <button
+                  onClick={() => toggle.mutate(e)}
+                  title={e.shared ? "Shown in family group. Click to keep private." : "Private. Click to include in family group."}
+                  className={`rounded-full px-2 py-0.5 text-xs font-medium ${e.shared ? "bg-primary/15 text-primary" : "bg-muted text-muted-foreground"}`}
+                >
+                  {e.shared ? "Family" : "Private"}
+                </button>
+              ) : <span />}
               {e.user_id === meId ? (
                 <button aria-label="Delete entry" onClick={() => del.mutate(e.id)} className="text-muted-foreground hover:text-destructive">
                   <Trash2 className="size-4" />

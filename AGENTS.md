@@ -33,3 +33,4 @@ use the editor.
 - Voice entry parsing uses free keyword rules in src/lib/voice-parse.ts (no AI) — user chose zero AI cost for now.
 - Family data visibility is enforced by RLS via public.shares_group(); joining/creating groups only via the join_family_group / create_family_group RPCs — keeps join codes from being enumerated.
 - Signed-in pages live under src/routes/_authenticated/ (ssr:false gate); / redirects to /dashboard.
+- Entries are private by default; members choose per entry to include them in the family group (entries.shared, enforced in RLS).

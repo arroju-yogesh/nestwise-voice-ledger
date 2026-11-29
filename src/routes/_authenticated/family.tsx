@@ -102,7 +102,7 @@ function GroupView({ group, meId }: { group: { id: string; name: string; join_co
     queryKey: ["entries", "group", group.id, month, ids.join(",")],
     enabled: ids.length > 0,
     queryFn: async () => {
-      const { data, error } = await supabase.from("entries").select("*").in("user_id", ids)
+      const { data, error } = await supabase.from("entries").select("*").in("user_id", ids).eq("shared", true)
         .gte("entry_date", start).lt("entry_date", end).order("entry_date", { ascending: false });
       if (error) throw error;
       return data as Entry[];
@@ -124,6 +124,7 @@ function GroupView({ group, meId }: { group: { id: string; name: string; join_co
         </div>
         <MonthPicker value={month} onChange={setMonth} />
       </div>
+      <p className="text-sm text-muted-foreground">Only entries members choose to include in the family group appear here.</p>
       <SummaryCards entries={entries} />
       <div className="rounded-2xl border bg-card p-5 shadow-soft">
         <h3 className="font-display text-lg font-semibold">By member</h3>
@@ -143,7 +144,7 @@ function GroupView({ group, meId }: { group: { id: string; name: string; join_co
         </div>
       </div>
       <div className="grid gap-5 md:grid-cols-2">
-        <VoicePanel />
+        <VoicePanel defaultShared />
         <CategoryBars entries={entries} title="Family spending by category" />
       </div>
       <EntryList entries={entries} meId={meId} names={names} />
