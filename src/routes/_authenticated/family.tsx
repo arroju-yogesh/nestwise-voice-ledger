@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Copy, Users } from "lucide-react";
+import { Copy, LogOut, Plus, Users } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
@@ -25,21 +25,59 @@ export const Route = createFileRoute("/_authenticated/family")({
 function Family() {
   const { user } = Route.useRouteContext();
   const qc = useQueryClient();
-  const group = useQuery({
-    queryKey: ["group", user.id],
+  const [selected, setSelected] = useState<string | null>(null);
+  const [adding, setAdding] = useState(false);
+  const groups = useQuery({
+    queryKey: ["groups", user.id],
     queryFn: async () => {
-      const { data: m } = await supabase.from("group_members").select("group_id").eq("user_id", user.id).limit(1);
-      const gid = m?.[0]?.group_id;
-      if (!gid) return null;
-      const { data: g, error } = await supabase.from("family_groups").select("*").eq("id", gid).single();
+      const { data: m, error: me } = await supabase.from("group_members").select("group_id").eq("user_id", user.id);
+      if (me) throw me;
+      const gids = (m ?? []).map((x) => x.group_id);
+      if (gids.length === 0) return [];
+      const { data: g, error } = await supabase.from("family_groups").select("*").in("id", gids).order("created_at");
       if (error) throw error;
       return g;
     },
   });
+  const leave = useMutation({
+    mutationFn: async (gid: string) => {
+      const { error } = await supabase.from("group_members").delete().eq("group_id", gid).eq("user_id", user.id);
+      if (error) throw error;
+    },
+    onSuccess: () => { toast.success("You left the group"); setSelected(null); qc.invalidateQueries({ queryKey: ["groups"] }); },
+    onError: (e: Error) => toast.error(e.message),
+  });
 
-  if (group.isLoading) return <p className="text-muted-foreground">Loading…</p>;
-  if (!group.data) return <NoGroup onDone={() => qc.invalidateQueries({ queryKey: ["group"] })} />;
-  return <GroupView group={group.data} meId={user.id} />;
+  if (groups.isLoading) return <p className="text-muted-foreground">Loading…</p>;
+  const list = groups.data ?? [];
+  const current = list.find((g) => g.id === selected) ?? list[0];
+  const onDone = () => { setAdding(false); qc.invalidateQueries({ queryKey: ["groups"] }); };
+  if (!current) return <NoGroup onDone={onDone} />;
+
+  return (
+    <div className="space-y-5">
+      <div className="flex flex-wrap items-center gap-2">
+        {list.map((g) => (
+          <Button key={g.id} size="sm" variant={g.id === current.id && !adding ? "default" : "outline"}
+            onClick={() => { setSelected(g.id); setAdding(false); }}>{g.name}</Button>
+        ))}
+        <Button size="sm" variant={adding ? "default" : "ghost"} onClick={() => setAdding(true)}>
+          <Plus className="size-4" /> Create or join another
+        </Button>
+      </div>
+      {adding ? <NoGroup onDone={onDone} /> : (
+        <>
+          <GroupView group={current} meId={user.id} />
+          <div className="flex justify-end">
+            <Button variant="outline" className="text-destructive" disabled={leave.isPending}
+              onClick={() => { if (confirm(`Leave "${current.name}"? Your entries stay with you, but this family won't see them any more.`)) leave.mutate(current.id); }}>
+              <LogOut className="size-4" /> Leave this group
+            </Button>
+          </div>
+        </>
+      )}
+    </div>
+  );
 }
 
 function NoGroup({ onDone }: { onDone: () => void }) {
