@@ -25,11 +25,23 @@ Continue developing this project in the [Lovable editor](https://lovable.dev/pro
 
 ## Development
 
-Prefer working locally? You need Node.js and npm — [install with nvm](https://github.com/nvm-sh/nvm#installing-and-updating).
+### Run locally
 
 ```sh
 git clone <this-repository-url>
 cd <repository-name>
-npm i
+npm ci
 npm run dev
 ```
+
+Use Node.js 22 or newer and npm. Before starting the app, copy `.env.example` to `.env` and set your Supabase project URL and publishable key in both the server (`SUPABASE_*`) and client (`VITE_SUPABASE_*`) variables. The development server is available at http://localhost:3000.
+
+### Run with Docker Compose
+
+Install and start Docker Desktop, then create and configure `.env` as described above. From the project root, run:
+
+```sh
+docker compose up --build
+```
+
+Open http://localhost:3000. Press `Ctrl+C` to stop the app, or run `docker compose down` to stop and remove the container.

@@ -27,9 +27,13 @@ function Layout() {
     <div className="min-h-screen bg-background">
       <header className="sticky top-0 z-10 border-b bg-background/85 backdrop-blur">
         <div className="mx-auto flex max-w-5xl items-center justify-between gap-3 px-4 py-3">
-          <span className="font-display text-xl font-semibold">Gharkhata</span>
+          <div className="text-center">
+            <span className="font-display text-xl font-semibold">Gharkhata</span>
+            <p className="mt-0 text-[10px] text-primary font-medium leading-none">Voice Assisted Finance Manager</p>
+          </div>
           <nav className="flex gap-1 rounded-full bg-muted p-1">
             <Link to="/dashboard" className={tab} activeProps={{ className: "bg-card text-foreground shadow-soft" }}>Personal</Link>
+            <Link to="/business" className={tab} activeProps={{ className: "bg-card text-foreground shadow-soft" }}>Business</Link>
             <Link to="/family" className={tab} activeProps={{ className: "bg-card text-foreground shadow-soft" }}>Family</Link>
           </nav>
           <Button variant="ghost" size="sm" onClick={signOut}>Sign out</Button>
