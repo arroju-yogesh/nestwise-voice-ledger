@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { CalendarDays, Mic, MicOff, Pause, Pencil, Play, Trash2, TrendingDown, TrendingUp, Wallet } from "lucide-react";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { collectNewFinalSpeechText, parseVoiceText, type ParsedEntry } from "@/lib/voice-parse";
