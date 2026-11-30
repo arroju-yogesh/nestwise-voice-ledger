@@ -50,6 +50,36 @@ export type Database = {
         }
         Relationships: []
       }
+      entry_groups: {
+        Row: {
+          entry_id: string
+          group_id: string
+        }
+        Insert: {
+          entry_id: string
+          group_id: string
+        }
+        Update: {
+          entry_id?: string
+          group_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "entry_groups_entry_id_fkey"
+            columns: ["entry_id"]
+            isOneToOne: false
+            referencedRelation: "entries"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "entry_groups_group_id_fkey"
+            columns: ["group_id"]
+            isOneToOne: false
+            referencedRelation: "family_groups"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       family_groups: {
         Row: {
           created_at: string
@@ -163,6 +193,36 @@ export type Database = {
         }
         Relationships: []
       }
+      recurring_entry_groups: {
+        Row: {
+          group_id: string
+          recurring_id: string
+        }
+        Insert: {
+          group_id: string
+          recurring_id: string
+        }
+        Update: {
+          group_id?: string
+          recurring_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "recurring_entry_groups_group_id_fkey"
+            columns: ["group_id"]
+            isOneToOne: false
+            referencedRelation: "family_groups"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "recurring_entry_groups_recurring_id_fkey"
+            columns: ["recurring_id"]
+            isOneToOne: false
+            referencedRelation: "recurring_entries"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
     }
     Views: {
       [_ in never]: never
@@ -184,12 +244,18 @@ export type Database = {
           isSetofReturn: false
         }
       }
+      entry_visible_to: {
+        Args: { _entry: string; _user: string }
+        Returns: boolean
+      }
       generate_due_recurring_entries: { Args: never; Returns: number }
       is_group_member: {
         Args: { _group: string; _user: string }
         Returns: boolean
       }
       join_family_group: { Args: { _code: string }; Returns: string }
+      owns_entry: { Args: { _entry: string; _user: string }; Returns: boolean }
+      owns_recurring: { Args: { _r: string; _user: string }; Returns: boolean }
       shares_group: { Args: { _a: string; _b: string }; Returns: boolean }
     }
     Enums: {

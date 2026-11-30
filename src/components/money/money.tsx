@@ -6,6 +6,8 @@ import { supabase } from "@/integrations/supabase/client";
 import { collectNewFinalSpeechText, parseVoiceText, type ParsedEntry } from "@/lib/voice-parse";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { Link } from "@tanstack/react-router";
 
 export type Entry = {
   id: string;
@@ -16,7 +18,68 @@ export type Entry = {
   note: string;
   entry_date: string;
   shared: boolean;
+  entry_groups?: { group_id: string }[];
 };
+
+export type Group = { id: string; name: string };
+
+export function useMyGroups() {
+  return useQuery({
+    queryKey: ["groups", "mine"],
+    queryFn: async () => {
+      const { data: u } = await supabase.auth.getUser();
+      if (!u.user) return [] as Group[];
+      const { data: m, error: me } = await supabase.from("group_members").select("group_id").eq("user_id", u.user.id);
+      if (me) throw me;
+      const ids = (m ?? []).map((x) => x.group_id);
+      if (ids.length === 0) return [] as Group[];
+      const { data, error } = await supabase.from("family_groups").select("id, name").in("id", ids).order("created_at");
+      if (error) throw error;
+      return data as Group[];
+    },
+  });
+}
+
+export function GroupPicker({ value, onChange, className = "mt-3" }: { value: string[]; onChange: (v: string[]) => void; className?: string }) {
+  const groups = useMyGroups();
+  if (groups.isLoading) return null;
+  const list = groups.data ?? [];
+  if (list.length === 0) {
+    return (
+      <p className={`${className} text-xs text-muted-foreground`}>
+        Saved to your personal view only. <Link to="/family" className="font-medium text-primary underline">Create or join a family group</Link> to share entries.
+      </p>
+    );
+  }
+  return (
+    <fieldset className={`${className} space-y-1.5`}>
+      <legend className="text-sm font-medium">Include in family groups</legend>
+      {list.map((g) => (
+        <label key={g.id} className="flex items-center gap-2 text-sm">
+          <input
+            type="checkbox"
+            className="size-4 accent-primary"
+            checked={value.includes(g.id)}
+            onChange={(e) => onChange(e.target.checked ? [...value, g.id] : value.filter((x) => x !== g.id))}
+          />
+          {g.name}
+        </label>
+      ))}
+      {value.length === 0 && <p className="text-xs text-muted-foreground">Nothing checked: personal only.</p>}
+    </fieldset>
+  );
+}
+
+async function setEntryGroups(entryId: string, groupIds: string[]) {
+  const { error: de } = await supabase.from("entry_groups").delete().eq("entry_id", entryId);
+  if (de) throw de;
+  if (groupIds.length) {
+    const { error } = await supabase.from("entry_groups").insert(groupIds.map((group_id) => ({ entry_id: entryId, group_id })));
+    if (error) throw error;
+  }
+  const { error: ue } = await supabase.from("entries").update({ shared: groupIds.length > 0 }).eq("id", entryId);
+  if (ue) throw ue;
+}
 
 export const inr = (n: number) =>
   "₹" + n.toLocaleString("en-IN", { maximumFractionDigits: 0 });
@@ -131,6 +194,7 @@ type EditDraft = {
   category: string;
   note: string;
   entry_date: string;
+  groupIds: string[];
 };
 
 type RecurringEntry = {
@@ -158,11 +222,17 @@ export function firstMonthlyOccurrence(day: number, now = new Date()) {
 function useSaveEntries() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: async (rows: (ParsedEntry & { entry_date: string; shared: boolean })[]) => {
+    mutationFn: async ({ rows, groupIds }: { rows: (ParsedEntry & { entry_date: string })[]; groupIds: string[] }) => {
       const { data: u } = await supabase.auth.getUser();
       if (!u.user) throw new Error("Please sign in again");
-      const { error } = await supabase.from("entries").insert(rows.map((r) => ({ ...r, user_id: u.user.id })));
+      const { data, error } = await supabase.from("entries")
+        .insert(rows.map((r) => ({ ...r, user_id: u.user.id, shared: groupIds.length > 0 }))).select("id");
       if (error) throw error;
+      if (groupIds.length && data?.length) {
+        const { error: ge } = await supabase.from("entry_groups")
+          .insert(data.flatMap((d) => groupIds.map((group_id) => ({ entry_id: d.id, group_id }))));
+        if (ge) throw ge;
+      }
     },
     onSuccess: () => qc.invalidateQueries({ queryKey: ["entries"] }),
     onError: (e: Error) => toast.error(e.message),
@@ -175,7 +245,7 @@ export function EntryForm() {
   const [category, setCategory] = useState("Other");
   const [note, setNote] = useState("");
   const [date, setDate] = useState(() => new Date().toISOString().slice(0, 10));
-  const [shared, setShared] = useState(false);
+  const [groupIds, setGroupIds] = useState<string[]>([]);
   const save = useSaveEntries();
 
   return (
@@ -185,7 +255,7 @@ export function EntryForm() {
         e.preventDefault();
         const n = Number(amount);
         if (!(n > 0)) { toast.error("Enter an amount above 0"); return; }
-        save.mutate([{ kind, amount: n, category, note, entry_date: date, shared }], {
+        save.mutate({ rows: [{ kind, amount: n, category, note, entry_date: date }], groupIds }, {
           onSuccess: () => {
             setAmount("");
             setNote("");
@@ -220,7 +290,7 @@ export function EntryForm() {
         <Input aria-label="Note" placeholder="Note (optional)" value={note} onChange={(e) => setNote(e.target.value)} />
         <Input aria-label="Date" type="date" value={date} onChange={(e) => setDate(e.target.value)} />
       </div>
-      <ShareToggle checked={shared} onChange={setShared} />
+      <GroupPicker value={groupIds} onChange={setGroupIds} />
       <Button className="mt-3 w-full" disabled={save.isPending}>Save entry</Button>
     </form>
   );
@@ -228,17 +298,8 @@ export function EntryForm() {
 
 type SR = { start: () => void; stop: () => void; lang: string; interimResults: boolean; continuous: boolean; onresult: ((e: { resultIndex: number; results: ArrayLike<ArrayLike<{ transcript: string }> & { isFinal: boolean }> }) => void) | null; onend: (() => void) | null; onerror: (() => void) | null };
 
-function ShareToggle({ checked, onChange }: { checked: boolean; onChange: (v: boolean) => void }) {
-  return (
-    <label className="mt-3 flex items-center gap-2 text-sm">
-      <input type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} className="size-4 accent-primary" />
-      Include in family group
-    </label>
-  );
-}
-
-export function VoicePanel({ defaultShared = false }: { defaultShared?: boolean }) {
-  const [shared, setShared] = useState(defaultShared);
+export function VoicePanel({ defaultGroupId }: { defaultGroupId?: string }) {
+  const [groupIds, setGroupIds] = useState<string[]>(defaultGroupId ? [defaultGroupId] : []);
   const [text, setText] = useState("");
   const [listening, setListening] = useState(false);
   const [supported, setSupported] = useState(true);
@@ -332,13 +393,13 @@ export function VoicePanel({ defaultShared = false }: { defaultShared?: boolean 
               <span className="font-medium">{inr(p.amount)}</span>
             </div>
           ))}
-          <ShareToggle checked={shared} onChange={setShared} />
+          <GroupPicker value={groupIds} onChange={setGroupIds} className="" />
           <Button
             className="w-full"
             disabled={save.isPending}
             onClick={() =>
               save.mutate(
-                parsed.map((p) => ({ ...p, entry_date: new Date().toISOString().slice(0, 10), shared })),
+                { rows: parsed.map((p) => ({ ...p, entry_date: new Date().toISOString().slice(0, 10) })), groupIds },
                 { onSuccess: () => { setText(""); toast.success(`Saved ${parsed.length} entries`); } },
               )
             }
@@ -351,21 +412,22 @@ export function VoicePanel({ defaultShared = false }: { defaultShared?: boolean 
   );
 }
 
-export function RecurringEntries({ userId, defaultShared = false }: { userId: string; defaultShared?: boolean }) {
+export function RecurringEntries({ userId }: { userId: string }) {
   const qc = useQueryClient();
   const [kind, setKind] = useState<"income" | "expense">("expense");
   const [amount, setAmount] = useState("");
   const [category, setCategory] = useState("Other");
   const [note, setNote] = useState("");
   const [day, setDay] = useState("1");
-  const [shared, setShared] = useState(defaultShared);
+  const [groupIds, setGroupIds] = useState<string[]>([]);
+  const myGroups = useMyGroups();
   const queryKey = ["recurring-entries", userId];
   const recurring = useQuery({
     queryKey,
     queryFn: async () => {
-      const { data, error } = await supabase.from("recurring_entries").select("*").order("day_of_month");
+      const { data, error } = await supabase.from("recurring_entries").select("*, recurring_entry_groups(group_id)").order("day_of_month");
       if (error) throw error;
-      return data as RecurringEntry[];
+      return data as (RecurringEntry & { recurring_entry_groups: { group_id: string }[] })[];
     },
   });
   const create = useMutation({
@@ -374,20 +436,27 @@ export function RecurringEntries({ userId, defaultShared = false }: { userId: st
       const recurringDay = Number(day);
       if (!(value > 0)) throw new Error("Enter an amount above 0");
       const startsOn = firstMonthlyOccurrence(recurringDay);
-      const { error } = await supabase.from("recurring_entries").insert({
+      const { data: created, error } = await supabase.from("recurring_entries").insert({
         user_id: userId,
         kind,
         amount: value,
         category,
         note,
-        shared,
+        shared: groupIds.length > 0,
         day_of_month: recurringDay,
         starts_on: startsOn,
-      });
+      }).select("id").single();
       if (error) throw error;
+      if (groupIds.length) {
+        const { error: ge } = await supabase.from("recurring_entry_groups")
+          .insert(groupIds.map((group_id) => ({ recurring_id: created.id, group_id })));
+        if (ge) throw ge;
+      }
+      await supabase.rpc("generate_due_recurring_entries");
     },
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey });
+      void qc.invalidateQueries({ queryKey: ["entries"] });
       setAmount("");
       setNote("");
       toast.success("Monthly entry set up");
@@ -458,7 +527,7 @@ export function RecurringEntries({ userId, defaultShared = false }: { userId: st
             ))}
           </select>
         </div>
-        <ShareToggle checked={shared} onChange={setShared} />
+        <GroupPicker value={groupIds} onChange={setGroupIds} className="" />
         <p className="text-xs text-muted-foreground">First entry: {firstDate}. Future entries use this day each month.</p>
         <Button type="submit" disabled={create.isPending || !amount}>Add monthly entry</Button>
       </form>
@@ -476,7 +545,7 @@ export function RecurringEntries({ userId, defaultShared = false }: { userId: st
                 <div className="min-w-0">
                   <div className="font-medium">
                     {item.category} · {item.kind === "income" ? "+" : "−"}{inr(Number(item.amount))}
-                    <span className="ml-2 text-xs text-muted-foreground">{item.shared ? "Family" : "Private"}</span>
+                    <span className="ml-2 text-xs text-muted-foreground">{groupLabel(item.recurring_entry_groups.map((g) => g.group_id), myGroups.data ?? [])}</span>
                   </div>
                   <div className="text-sm text-muted-foreground">
                     Day {item.day_of_month} each month · {item.active ? "Active" : "Paused"}{item.note ? ` · ${item.note}` : ""}
@@ -537,6 +606,7 @@ export function EntryList({ entries, meId, names }: { entries: Entry[]; meId: st
         entry_date: draft.entry_date,
       }).eq("id", draft.id);
       if (error) throw error;
+      await setEntryGroups(draft.id, draft.groupIds);
     },
     onSuccess: () => {
       setEditing(null);
@@ -545,12 +615,11 @@ export function EntryList({ entries, meId, names }: { entries: Entry[]; meId: st
     },
     onError: (e: Error) => toast.error(e.message),
   });
-  const toggle = useMutation({
-    mutationFn: async (e: Entry) => {
-      const { error } = await supabase.from("entries").update({ shared: !e.shared }).eq("id", e.id);
-      if (error) throw error;
-    },
+  const myGroups = useMyGroups();
+  const groupsMut = useMutation({
+    mutationFn: async ({ id, groupIds }: { id: string; groupIds: string[] }) => setEntryGroups(id, groupIds),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["entries"] }),
+    onError: (e: Error) => toast.error(e.message),
   });
   return (
     <div className="rounded-2xl border bg-card p-5 shadow-soft">
@@ -573,13 +642,24 @@ export function EntryList({ entries, meId, names }: { entries: Entry[]; meId: st
               </span>
               <div className="flex items-center justify-end gap-1">
                 {e.user_id === meId && !names && (
-                  <button
-                    onClick={() => toggle.mutate(e)}
-                    title={e.shared ? "Shown in family group. Click to keep private." : "Private. Click to include in family group."}
-                    className={`rounded-full px-2 py-0.5 text-xs font-medium ${e.shared ? "bg-primary/15 text-primary" : "bg-muted text-muted-foreground"}`}
-                  >
-                    {e.shared ? "Family" : "Private"}
-                  </button>
+                  <Popover>
+                    <PopoverTrigger asChild>
+                      <button
+                        type="button"
+                        title="Choose which family groups see this entry"
+                        className={`max-w-32 truncate rounded-full px-2 py-0.5 text-xs font-medium ${e.entry_groups?.length ? "bg-primary/15 text-primary" : "bg-muted text-muted-foreground"}`}
+                      >
+                        {groupLabel((e.entry_groups ?? []).map((g) => g.group_id), myGroups.data ?? [])}
+                      </button>
+                    </PopoverTrigger>
+                    <PopoverContent className="w-64">
+                      <GroupPicker
+                        className=""
+                        value={(e.entry_groups ?? []).map((g) => g.group_id)}
+                        onChange={(groupIds) => groupsMut.mutate({ id: e.id, groupIds })}
+                      />
+                    </PopoverContent>
+                  </Popover>
                 )}
                 {e.user_id === meId && (
                   <>
@@ -596,6 +676,7 @@ export function EntryList({ entries, meId, names }: { entries: Entry[]; meId: st
                         category: e.category,
                         note: e.note,
                         entry_date: e.entry_date,
+                        groupIds: (e.entry_groups ?? []).map((g) => g.group_id),
                       })}
                     >
                       <Pencil className="size-4" />
@@ -636,6 +717,11 @@ export function EntryList({ entries, meId, names }: { entries: Entry[]; meId: st
                   </select>
                   <Input aria-label="Edit note" value={editing.note} onChange={(event) => setEditing({ ...editing, note: event.target.value })} />
                   <Input aria-label="Edit date" type="date" value={editing.entry_date} onChange={(event) => setEditing({ ...editing, entry_date: event.target.value })} />
+                  {!names && (
+                    <div className="sm:col-span-2 lg:col-span-3">
+                      <GroupPicker className="" value={editing.groupIds} onChange={(groupIds) => setEditing({ ...editing, groupIds })} />
+                    </div>
+                  )}
                   <div className="flex gap-2 sm:col-span-2 lg:col-span-3">
                     <Button type="submit" disabled={edit.isPending}>Save changes</Button>
                     <Button type="button" variant="secondary" onClick={() => setEditing(null)}>Cancel</Button>
@@ -652,4 +738,11 @@ export function EntryList({ entries, meId, names }: { entries: Entry[]; meId: st
 
 export function MonthPicker({ value, onChange }: { value: string; onChange: (v: string) => void }) {
   return <Input aria-label="Month" type="month" value={value} onChange={(e) => onChange(e.target.value || thisMonth())} className="w-44" />;
+}
+
+export function groupLabel(ids: string[], groups: Group[]) {
+  const known = groups.filter((g) => ids.includes(g.id));
+  if (known.length === 0) return "Personal";
+  if (known.length === 1) return known[0]?.name ?? "Personal";
+  return `${known.length} groups`;
 }

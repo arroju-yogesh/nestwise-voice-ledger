@@ -23,3 +23,10 @@ describe("monthly money comparisons", () => {
     expect(previousMonth("2026-01")).toBe("2025-12");
   });
 });
+import { groupLabel } from "@/components/money/money";
+describe("group sharing labels", () => {
+  const groups = [{ id: "a", name: "Sharma family" }, { id: "b", name: "Parents" }];
+  it("shows Personal when no group is checked", () => expect(groupLabel([], groups)).toBe("Personal"));
+  it("names the single group", () => expect(groupLabel(["b"], groups)).toBe("Parents"));
+  it("counts several groups", () => expect(groupLabel(["a", "b"], groups)).toBe("2 groups"));
+});

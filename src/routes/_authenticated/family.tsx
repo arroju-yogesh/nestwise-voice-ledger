@@ -51,7 +51,7 @@ function Family() {
   if (groups.isLoading) return <p className="text-muted-foreground">Loading…</p>;
   const list = groups.data ?? [];
   const current = list.find((g) => g.id === selected) ?? list[0];
-  const onDone = () => { setAdding(false); qc.invalidateQueries({ queryKey: ["groups"] }); };
+  const onDone = () => { setAdding(false); qc.invalidateQueries({ queryKey: ["groups"] }); qc.invalidateQueries({ queryKey: ["entries"] }); };
   if (!current) return <NoGroup onDone={onDone} />;
 
   return (
@@ -142,7 +142,7 @@ function GroupView({ group, meId }: { group: { id: string; name: string; join_co
     queryKey: ["entries", "group", group.id, month, ids.join(",")],
     enabled: ids.length > 0,
     queryFn: async () => {
-      const { data, error } = await supabase.from("entries").select("*").in("user_id", ids).eq("shared", true)
+      const { data, error } = await supabase.from("entries").select("*, entry_groups!inner(group_id)").eq("entry_groups.group_id", group.id)
         .gte("entry_date", start).lt("entry_date", end).order("entry_date", { ascending: false });
       if (error) throw error;
       return data as Entry[];
@@ -152,7 +152,7 @@ function GroupView({ group, meId }: { group: { id: string; name: string; join_co
     queryKey: ["entries", "group", group.id, lastMonth, ids.join(",")],
     enabled: ids.length > 0,
     queryFn: async () => {
-      const { data, error } = await supabase.from("entries").select("*").in("user_id", ids).eq("shared", true)
+      const { data, error } = await supabase.from("entries").select("*, entry_groups!inner(group_id)").eq("entry_groups.group_id", group.id)
         .gte("entry_date", previousRange.start).lt("entry_date", previousRange.end).order("entry_date", { ascending: false });
       if (error) throw error;
       return data as Entry[];
@@ -176,7 +176,7 @@ function GroupView({ group, meId }: { group: { id: string; name: string; join_co
         </div>
         <MonthPicker value={month} onChange={setMonth} />
       </div>
-      <p className="text-sm text-muted-foreground">Only entries members choose to include in the family group appear here.</p>
+      <p className="text-sm text-muted-foreground">Only entries members chose to include in this group appear here.</p>
       <SummaryCards entries={entries} />
       {!members.isLoading && !entriesQuery.isLoading && !previousQuery.isLoading && <MonthlyComparison entries={entries} previousEntries={previousEntries} />}
       <div className="rounded-2xl border bg-card p-5 shadow-soft">
@@ -197,7 +197,7 @@ function GroupView({ group, meId }: { group: { id: string; name: string; join_co
         </div>
       </div>
       <div className="grid gap-5 md:grid-cols-2">
-        <VoicePanel defaultShared />
+        <VoicePanel key={group.id} defaultGroupId={group.id} />
         <CategoryBars entries={entries} title="Family spending by category" />
       </div>
       <EntryList entries={entries} meId={meId} names={names} />

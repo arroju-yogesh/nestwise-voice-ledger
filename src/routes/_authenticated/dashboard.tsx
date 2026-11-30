@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
@@ -21,13 +22,20 @@ export const Route = createFileRoute("/_authenticated/dashboard")({
 function Personal() {
   const { user } = Route.useRouteContext();
   const [month, setMonth] = useState(thisMonth());
+  const qc = useQueryClient();
+  useEffect(() => {
+    // Record any monthly salary/EMI/rent that has come due.
+    void supabase.rpc("generate_due_recurring_entries").then(({ data }) => {
+      if (data) void qc.invalidateQueries({ queryKey: ["entries"] });
+    });
+  }, [qc]);
   const { start, end } = monthRange(month);
   const lastMonth = previousMonth(month);
   const previousRange = monthRange(lastMonth);
   const entriesQuery = useQuery({
     queryKey: ["entries", "me", user.id, month],
     queryFn: async () => {
-      const { data, error } = await supabase.from("entries").select("*").eq("user_id", user.id)
+      const { data, error } = await supabase.from("entries").select("*, entry_groups(group_id)").eq("user_id", user.id)
         .gte("entry_date", start).lt("entry_date", end).order("entry_date", { ascending: false });
       if (error) throw error;
       return data as Entry[];
@@ -36,7 +44,7 @@ function Personal() {
   const previousQuery = useQuery({
     queryKey: ["entries", "me", user.id, lastMonth],
     queryFn: async () => {
-      const { data, error } = await supabase.from("entries").select("*").eq("user_id", user.id)
+      const { data, error } = await supabase.from("entries").select("*, entry_groups(group_id)").eq("user_id", user.id)
         .gte("entry_date", previousRange.start).lt("entry_date", previousRange.end).order("entry_date", { ascending: false });
       if (error) throw error;
       return data as Entry[];
