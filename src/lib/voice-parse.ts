@@ -28,6 +28,26 @@ const EXPENSE: [RegExp, string][] = [
 
 const AMOUNT = /(\d[\d,]*(?:\.\d+)?)\s*(k|thousand|lakh|lakhs|lac|crore)?/;
 
+export type SpeechTranscriptResult = { transcript: string; isFinal: boolean };
+
+/** Keep only new final speech results; browsers may resend earlier results in later events. */
+export function collectNewFinalSpeechText(
+  results: readonly SpeechTranscriptResult[],
+  resultIndex: number,
+  seenFinals: Set<string>,
+): string[] {
+  const start = Math.max(0, Math.min(results.length, resultIndex));
+  const added: string[] = [];
+  for (const result of results.slice(start)) {
+    const transcript = result.transcript.trim().replace(/\s+/g, " ");
+    const key = transcript.toLocaleLowerCase();
+    if (!result.isFinal || !transcript || seenFinals.has(key)) continue;
+    seenFinals.add(key);
+    added.push(transcript);
+  }
+  return added;
+}
+
 function toAmount(num: string, unit: string | undefined): number {
   const n = Number(num.replace(/,/g, ""));
   const mult: Record<string, number> = { k: 1e3, thousand: 1e3, lakh: 1e5, lakhs: 1e5, lac: 1e5, crore: 1e7 };
@@ -39,6 +59,7 @@ export function parseVoiceText(text: string): ParsedEntry[] {
   const segments = text
     .toLowerCase()
     .replace(/rs\.?|₹|rupees?/g, " ")
+    .replace(/\b(\d{1,3})\s+(\d{3})\b/g, "$1$2")
     .split(/\band\b|\balso\b|\bthen\b|[;.!?]|,(?!\d{2,3}\b)/)
     .map((s) => s.trim())
     .filter(Boolean);

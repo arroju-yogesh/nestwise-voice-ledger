@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseVoiceText } from "@/lib/voice-parse";
+import { collectNewFinalSpeechText, parseVoiceText } from "@/lib/voice-parse";
 
 describe("parseVoiceText", () => {
   it("splits salary as income and EMI as expense", () => {
@@ -26,5 +26,22 @@ describe("parseVoiceText", () => {
       ["income", 50000, "Salary"],
       ["expense", 15000, "Rent"],
     ]);
+  });
+
+  it("reads a spaced thousands amount as one value", () => {
+    expect(parseVoiceText("add today another expense of 20 000")).toMatchObject([
+      { kind: "expense", amount: 20000, category: "Other" },
+    ]);
+  });
+
+  it("accepts only new final speech results once", () => {
+    const seen = new Set<string>();
+    const results = [
+      { transcript: "old partial", isFinal: true },
+      { transcript: "Add expense of 20 000", isFinal: true },
+    ];
+    expect(collectNewFinalSpeechText(results, 1, seen)).toEqual(["Add expense of 20 000"]);
+    expect(collectNewFinalSpeechText(results, 1, seen)).toEqual([]);
+    expect(collectNewFinalSpeechText([{ transcript: "not final", isFinal: false }], 0, seen)).toEqual([]);
   });
 });

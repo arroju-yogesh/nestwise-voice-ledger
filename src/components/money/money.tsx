@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from "react";
-import { Mic, MicOff, Pencil, Trash2, TrendingDown, TrendingUp, Wallet } from "lucide-react";
+import { CalendarDays, Mic, MicOff, Pause, Pencil, Play, Trash2, TrendingDown, TrendingUp, Wallet } from "lucide-react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
-import { parseVoiceText, type ParsedEntry } from "@/lib/voice-parse";
+import { collectNewFinalSpeechText, parseVoiceText, type ParsedEntry } from "@/lib/voice-parse";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 
@@ -133,13 +133,35 @@ type EditDraft = {
   entry_date: string;
 };
 
+type RecurringEntry = {
+  id: string;
+  kind: string;
+  amount: number;
+  category: string;
+  note: string;
+  shared: boolean;
+  day_of_month: number;
+  starts_on: string;
+  active: boolean;
+};
+
+export function firstMonthlyOccurrence(day: number, now = new Date()) {
+  if (!Number.isInteger(day) || day < 1 || day > 28) {
+    throw new RangeError("Choose a day from 1 to 28");
+  }
+  const monthOffset = now.getUTCDate() > day ? 1 : 0;
+  return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + monthOffset, day))
+    .toISOString()
+    .slice(0, 10);
+}
+
 function useSaveEntries() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: async (rows: (ParsedEntry & { entry_date: string; shared: boolean })[]) => {
       const { data: u } = await supabase.auth.getUser();
       if (!u.user) throw new Error("Please sign in again");
-      const { error } = await supabase.from("entries").insert(rows.map((r) => ({ ...r, user_id: u.user!.id })));
+      const { error } = await supabase.from("entries").insert(rows.map((r) => ({ ...r, user_id: u.user.id })));
       if (error) throw error;
     },
     onSuccess: () => qc.invalidateQueries({ queryKey: ["entries"] }),
@@ -204,7 +226,7 @@ export function EntryForm() {
   );
 }
 
-type SR = { start: () => void; stop: () => void; lang: string; interimResults: boolean; continuous: boolean; onresult: ((e: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void) | null; onend: (() => void) | null; onerror: (() => void) | null };
+type SR = { start: () => void; stop: () => void; lang: string; interimResults: boolean; continuous: boolean; onresult: ((e: { resultIndex: number; results: ArrayLike<ArrayLike<{ transcript: string }> & { isFinal: boolean }> }) => void) | null; onend: (() => void) | null; onerror: (() => void) | null };
 
 function ShareToggle({ checked, onChange }: { checked: boolean; onChange: (v: boolean) => void }) {
   return (
@@ -238,9 +260,19 @@ export function VoicePanel({ defaultShared = false }: { defaultShared?: boolean 
     rec.lang = "en-IN";
     rec.interimResults = false;
     rec.continuous = false;
+    const seenFinals = new Set<string>();
     rec.onresult = (e) => {
-      const t = Array.from(e.results).map((r) => r[0]?.transcript ?? "").join(" ");
-      setText((prev) => (prev ? prev + ". " : "") + t);
+      const fresh = collectNewFinalSpeechText(
+        Array.from(e.results, (result) => ({
+          transcript: result[0]?.transcript ?? "",
+          isFinal: result.isFinal,
+        })),
+        e.resultIndex,
+        seenFinals,
+      );
+      if (fresh.length > 0) {
+        setText((prev) => [prev.trim(), ...fresh].filter(Boolean).join(". "));
+      }
     };
     rec.onend = () => setListening(false);
     rec.onerror = () => {
@@ -316,6 +348,172 @@ export function VoicePanel({ defaultShared = false }: { defaultShared?: boolean 
         </div>
       )}
     </div>
+  );
+}
+
+export function RecurringEntries({ userId, defaultShared = false }: { userId: string; defaultShared?: boolean }) {
+  const qc = useQueryClient();
+  const [kind, setKind] = useState<"income" | "expense">("expense");
+  const [amount, setAmount] = useState("");
+  const [category, setCategory] = useState("Other");
+  const [note, setNote] = useState("");
+  const [day, setDay] = useState("1");
+  const [shared, setShared] = useState(defaultShared);
+  const queryKey = ["recurring-entries", userId];
+  const recurring = useQuery({
+    queryKey,
+    queryFn: async () => {
+      const { data, error } = await supabase.from("recurring_entries").select("*").order("day_of_month");
+      if (error) throw error;
+      return data as RecurringEntry[];
+    },
+  });
+  const create = useMutation({
+    mutationFn: async () => {
+      const value = Number(amount);
+      const recurringDay = Number(day);
+      if (!(value > 0)) throw new Error("Enter an amount above 0");
+      const startsOn = firstMonthlyOccurrence(recurringDay);
+      const { error } = await supabase.from("recurring_entries").insert({
+        user_id: userId,
+        kind,
+        amount: value,
+        category,
+        note,
+        shared,
+        day_of_month: recurringDay,
+        starts_on: startsOn,
+      });
+      if (error) throw error;
+    },
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey });
+      setAmount("");
+      setNote("");
+      toast.success("Monthly entry set up");
+    },
+    onError: (error: Error) => toast.error(error.message),
+  });
+  const toggle = useMutation({
+    mutationFn: async ({ id, active }: { id: string; active: boolean }) => {
+      const { error } = await supabase.from("recurring_entries").update({ active }).eq("id", id);
+      if (error) throw error;
+    },
+    onSuccess: () => void qc.invalidateQueries({ queryKey }),
+    onError: (error: Error) => toast.error(error.message),
+  });
+  const remove = useMutation({
+    mutationFn: async (id: string) => {
+      const { error } = await supabase.from("recurring_entries").delete().eq("id", id);
+      if (error) throw error;
+    },
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey });
+      toast.success("Monthly entry removed");
+    },
+    onError: (error: Error) => toast.error(error.message),
+  });
+  const firstDate = new Intl.DateTimeFormat("en-IN", { dateStyle: "medium", timeZone: "UTC" })
+    .format(new Date(`${firstMonthlyOccurrence(Number(day))}T00:00:00Z`));
+
+  return (
+    <section className="rounded-2xl border bg-card p-5 shadow-soft">
+      <div className="flex items-center gap-2">
+        <CalendarDays aria-hidden="true" className="size-5 text-primary" />
+        <h2 className="font-display text-lg font-semibold">Monthly automatic entries</h2>
+      </div>
+      <p className="mt-1 text-sm text-muted-foreground">Set salary, EMI, rent, or another item to be recorded each month.</p>
+      <form
+        className="mt-4 space-y-3"
+        onSubmit={(event) => {
+          event.preventDefault();
+          create.mutate();
+        }}
+      >
+        <div className="flex gap-2">
+          {(["expense", "income"] as const).map((entryKind) => (
+            <Button
+              key={entryKind}
+              type="button"
+              size="sm"
+              variant={kind === entryKind ? "default" : "outline"}
+              onClick={() => {
+                setKind(entryKind);
+                setCategory(entryKind === "income" ? "Salary" : "Other");
+              }}
+            >
+              {entryKind === "income" ? "Income" : "Expense"}
+            </Button>
+          ))}
+        </div>
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <Input aria-label="Recurring amount" type="number" min="0.01" step="any" placeholder="Amount (₹)" value={amount} onChange={(event) => setAmount(event.target.value)} />
+          <select aria-label="Recurring category" value={category} onChange={(event) => setCategory(event.target.value)} className="h-9 rounded-md border bg-background px-3 text-sm">
+            {CATEGORIES[kind].map((item) => <option key={item}>{item}</option>)}
+          </select>
+          <Input aria-label="Recurring note" placeholder="Note (optional)" value={note} onChange={(event) => setNote(event.target.value)} />
+          <select aria-label="Day of month" value={day} onChange={(event) => setDay(event.target.value)} className="h-9 rounded-md border bg-background px-3 text-sm">
+            {Array.from({ length: 28 }, (_, index) => index + 1).map((value) => (
+              <option key={value} value={value}>Day {value}</option>
+            ))}
+          </select>
+        </div>
+        <ShareToggle checked={shared} onChange={setShared} />
+        <p className="text-xs text-muted-foreground">First entry: {firstDate}. Future entries use this day each month.</p>
+        <Button type="submit" disabled={create.isPending || !amount}>Add monthly entry</Button>
+      </form>
+
+      <div className="mt-5 border-t pt-4">
+        <h3 className="text-sm font-semibold">Your monthly entries</h3>
+        {recurring.isLoading ? (
+          <p className="mt-2 text-sm text-muted-foreground">Loading…</p>
+        ) : recurring.isError ? (
+          <p className="mt-2 text-sm text-destructive">Monthly entries could not be loaded.</p>
+        ) : recurring.data?.length ? (
+          <ul className="mt-2 divide-y">
+            {recurring.data.map((item) => (
+              <li key={item.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
+                <div className="min-w-0">
+                  <div className="font-medium">
+                    {item.category} · {item.kind === "income" ? "+" : "−"}{inr(Number(item.amount))}
+                    <span className="ml-2 text-xs text-muted-foreground">{item.shared ? "Family" : "Private"}</span>
+                  </div>
+                  <div className="text-sm text-muted-foreground">
+                    Day {item.day_of_month} each month · {item.active ? "Active" : "Paused"}{item.note ? ` · ${item.note}` : ""}
+                  </div>
+                </div>
+                <div className="flex items-center gap-1">
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon"
+                    aria-label={`${item.active ? "Pause" : "Resume"} ${item.category}`}
+                    title={`${item.active ? "Pause" : "Resume"} monthly entry`}
+                    disabled={toggle.isPending}
+                    onClick={() => toggle.mutate({ id: item.id, active: !item.active })}
+                  >
+                    {item.active ? <Pause className="size-4" /> : <Play className="size-4" />}
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon"
+                    aria-label={`Delete ${item.category} monthly entry`}
+                    title="Delete monthly entry"
+                    disabled={remove.isPending}
+                    onClick={() => remove.mutate(item.id)}
+                  >
+                    <Trash2 className="size-4" />
+                  </Button>
+                </div>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="mt-2 text-sm text-muted-foreground">No monthly entries yet.</p>
+        )}
+      </div>
+    </section>
   );
 }
 

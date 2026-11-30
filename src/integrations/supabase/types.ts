@@ -118,6 +118,51 @@ export type Database = {
         }
         Relationships: []
       }
+      recurring_entries: {
+        Row: {
+          active: boolean
+          amount: number
+          category: string
+          created_at: string
+          day_of_month: number
+          id: string
+          kind: string
+          last_generated_month: string | null
+          note: string
+          shared: boolean
+          starts_on: string
+          user_id: string
+        }
+        Insert: {
+          active?: boolean
+          amount: number
+          category?: string
+          created_at?: string
+          day_of_month: number
+          id?: string
+          kind: string
+          last_generated_month?: string | null
+          note?: string
+          shared?: boolean
+          starts_on: string
+          user_id?: string
+        }
+        Update: {
+          active?: boolean
+          amount?: number
+          category?: string
+          created_at?: string
+          day_of_month?: number
+          id?: string
+          kind?: string
+          last_generated_month?: string | null
+          note?: string
+          shared?: boolean
+          starts_on?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
     }
     Views: {
       [_ in never]: never
@@ -139,6 +184,7 @@ export type Database = {
           isSetofReturn: false
         }
       }
+      generate_due_recurring_entries: { Args: never; Returns: number }
       is_group_member: {
         Args: { _group: string; _user: string }
         Returns: boolean

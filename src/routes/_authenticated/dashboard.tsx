@@ -2,7 +2,7 @@ import { useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
-import { CategoryBars, EntryForm, EntryList, MonthlyComparison, MonthPicker, SummaryCards, VoicePanel, monthRange, previousMonth, thisMonth, type Entry } from "@/components/money/money";
+import { CategoryBars, EntryForm, EntryList, MonthlyComparison, MonthPicker, RecurringEntries, SummaryCards, VoicePanel, monthRange, previousMonth, thisMonth, type Entry } from "@/components/money/money";
 
 export const Route = createFileRoute("/_authenticated/dashboard")({
   head: () => ({
@@ -64,6 +64,7 @@ function Personal() {
         <CategoryBars entries={entries} />
         <EntryList entries={entries} meId={user.id} />
       </div>
+      <RecurringEntries userId={user.id} />
     </div>
   );
 }
