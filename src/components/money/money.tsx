@@ -3,7 +3,7 @@ import { CalendarDays, Mic, MicOff, Pause, Pencil, Play, Trash2, TrendingDown, T
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
-import { collectNewFinalSpeechText, parseVoiceText, type ParsedEntry } from "@/lib/voice-parse";
+import { collectNewFinalSpeechText, parseVoiceText, type ParsedEntry, type VoiceMode } from "@/lib/voice-parse";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
@@ -22,6 +22,22 @@ export type Entry = {
 };
 
 export type Group = { id: string; name: string };
+
+export type Mode = "personal" | "family" | "business";
+
+export function businessProfit(entries: Entry[]) {
+  let sales = 0;
+  let purchases = 0;
+  let operating = 0;
+  for (const e of entries) {
+    if (e.kind === "income") sales += Number(e.amount);
+    else {
+      if (["Inventory Purchase", "Supplier Payment"].includes(e.category)) purchases += Number(e.amount);
+      else operating += Number(e.amount);
+    }
+  }
+  return { sales, purchases, operating, profit: sales - purchases - operating };
+}
 
 export function useMyGroups() {
   return useQuery({
@@ -182,9 +198,36 @@ export function CategoryBars({ entries, title = "Where the money went" }: { entr
   );
 }
 
+export function BusinessSummaryCards({ entries }: { entries: Entry[] }) {
+  const { sales, purchases, operating, profit } = businessProfit(entries);
+  const items = [
+    { label: "Total Sales", value: sales, icon: TrendingUp, cls: "text-income" },
+    { label: "Inventory Cost", value: purchases, icon: TrendingDown, cls: "text-expense" },
+    { label: "Operating Expenses", value: operating, icon: Wallet, cls: "text-expense" },
+    { label: "Estimated Profit", value: profit, icon: Wallet, cls: profit >= 0 ? "text-income" : "text-expense" },
+  ];
+  return (
+    <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+      {items.map((i) => (
+        <div key={i.label} className="rounded-2xl border bg-card p-5 shadow-soft">
+          <div className="flex items-center gap-2 text-sm text-muted-foreground">
+            <i.icon className="size-4" /> {i.label}
+          </div>
+          <div className={`mt-2 font-display text-3xl font-semibold ${i.cls}`}>{inr(i.value)}</div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
 const CATEGORIES = {
   income: ["Salary", "Bonus", "Freelance", "Interest", "Rental income", "Refund", "Income"],
   expense: ["EMI", "Loan", "Rent", "Groceries", "Bills", "Transport", "Education", "Health", "Insurance", "Food", "Shopping", "Entertainment", "Other"],
+};
+
+const BUSINESS_CATEGORIES = {
+  income: ["Daily Sales", "Bulk Sales", "Online Orders", "Other Income"],
+  expense: ["Inventory Purchase", "Supplier Payment", "Rent", "Electricity/Water", "Staff Wages", "Transport/Delivery", "Packaging", "Marketing", "Equipment", "Other Expense"],
 };
 
 type EditDraft = {
@@ -239,14 +282,16 @@ function useSaveEntries() {
   });
 }
 
-export function EntryForm() {
-  const [kind, setKind] = useState<"income" | "expense">("expense");
+export function EntryForm({ defaultKind = "expense", defaultCategory = "Other" }: { defaultKind?: "income" | "expense"; defaultCategory?: string }) {
+  const [kind, setKind] = useState<"income" | "expense">(defaultKind);
   const [amount, setAmount] = useState("");
-  const [category, setCategory] = useState("Other");
+  const [category, setCategory] = useState(defaultCategory);
   const [note, setNote] = useState("");
   const [date, setDate] = useState(() => new Date().toISOString().slice(0, 10));
   const [groupIds, setGroupIds] = useState<string[]>([]);
   const save = useSaveEntries();
+
+  const categories = kind === "income" ? CATEGORIES.income : CATEGORIES.expense;
 
   return (
     <form
@@ -283,7 +328,7 @@ export function EntryForm() {
       <div className="mt-3 grid gap-3 sm:grid-cols-2">
         <Input aria-label="Amount" type="number" inputMode="decimal" placeholder="Amount (₹)" value={amount} onChange={(e) => setAmount(e.target.value)} />
         <select aria-label="Category" value={category} onChange={(e) => setCategory(e.target.value)} className="h-9 rounded-md border bg-background px-3 text-sm">
-          {CATEGORIES[kind].map((c) => (
+          {categories.map((c) => (
             <option key={c}>{c}</option>
           ))}
         </select>
@@ -298,14 +343,14 @@ export function EntryForm() {
 
 type SR = { start: () => void; stop: () => void; lang: string; interimResults: boolean; continuous: boolean; onresult: ((e: { resultIndex: number; results: ArrayLike<ArrayLike<{ transcript: string }> & { isFinal: boolean }> }) => void) | null; onend: (() => void) | null; onerror: (() => void) | null };
 
-export function VoicePanel({ defaultGroupId }: { defaultGroupId?: string }) {
+export function VoicePanel({ defaultGroupId, mode = "personal" }: { defaultGroupId?: string; mode?: VoiceMode }) {
   const [groupIds, setGroupIds] = useState<string[]>(defaultGroupId ? [defaultGroupId] : []);
   const [text, setText] = useState("");
   const [listening, setListening] = useState(false);
   const [supported, setSupported] = useState(true);
   const recRef = useRef<SR | null>(null);
   const save = useSaveEntries();
-  const parsed = parseVoiceText(text);
+  const parsed = parseVoiceText(text, mode);
 
   useEffect(() => {
     const w = window as unknown as Record<string, unknown>;
@@ -348,7 +393,11 @@ export function VoicePanel({ defaultGroupId }: { defaultGroupId?: string }) {
   return (
     <div className="rounded-2xl border bg-accent/40 p-5 shadow-soft">
       <h3 className="text-center font-display text-lg font-semibold">Say it</h3>
-      <p className="mt-1 text-center text-sm text-muted-foreground">e.g. "Salary 50,000 and paid EMI 10,000"</p>
+      <p className="mt-1 text-center text-sm text-muted-foreground">
+        {mode === "business"
+          ? 'e.g. "Sold 3000 rupees, paid supplier 500"'
+          : 'e.g. "Salary 50,000 and paid EMI 10,000"'}
+      </p>
       <div className="mt-5 flex justify-center">
         <div className="relative">
           {listening && <span aria-hidden className="absolute inset-0 animate-ping rounded-full bg-destructive/25" />}
@@ -745,4 +794,106 @@ export function groupLabel(ids: string[], groups: Group[]) {
   if (known.length === 0) return "Personal";
   if (known.length === 1) return known[0]?.name ?? "Personal";
   return `${known.length} groups`;
+}
+
+export function QueryPanel({
+  entries,
+  memberNames,
+  mode = "personal",
+}: {
+  entries: Entry[];
+  memberNames?: Record<string, string>;
+  mode?: "personal" | "business" | "family";
+}) {
+  const [question, setQuestion] = useState("");
+  const [answer, setAnswer] = useState<string | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [listening, setListening] = useState(false);
+  const recRef = useRef<SpeechRecognition | null>(null);
+
+  async function ask() {
+    if (!question.trim()) return;
+    setLoading(true);
+    setAnswer(null);
+    // Simulate AI thinking
+    await new Promise((r) => setTimeout(r, 500));
+    const { parseQuery, answerQuery } = await import("@/lib/query-parser");
+    const intent = parseQuery(question, mode);
+    const response = answerQuery(intent, entries, { memberNames, mode });
+    setAnswer(response);
+    setLoading(false);
+  }
+
+  function toggleMic() {
+    const w = window as unknown as Record<string, unknown>;
+    if (!w["SpeechRecognition"] && !w["webkitSpeechRecognition"]) return;
+    const Ctor = w["SpeechRecognition"] ?? w["webkitSpeechRecognition"] as new () => SpeechRecognition;
+    const rec = new Ctor();
+    rec.lang = "en-IN";
+    rec.interimResults = false;
+    rec.continuous = false;
+    rec.onresult = (e: SpeechRecognitionEvent) => {
+      const transcript = e.results[e.resultIndex][0].transcript;
+      setQuestion(transcript);
+    };
+    rec.onend = () => setListening(false);
+    rec.onerror = () => {
+      setListening(false);
+      setQuestion((q) => q.trim() ? q : "Voice recognition failed. Try typing.");
+    };
+    if (listening) {
+      rec.stop();
+      setListening(false);
+    } else {
+      rec.start();
+      setListening(true);
+      recRef.current = rec;
+    }
+  }
+
+  const examples = mode === "business"
+    ? ['"What is my shop\'s profit today?"', '"How much did I sell this week?"', '"Show me expense breakdown this month"']
+    : mode === "family"
+    ? ['"How much did we spend this week?"', '"What did John spend on groceries?"', '"Show family spending by category"']
+    : ['"How much did I spend this week?"', '"What was my highest expense this month?"', '"Show me spending by category"'];
+
+  return (
+    <div className="rounded-2xl border bg-card p-5 shadow-soft">
+      <h3 className="font-display text-lg font-semibold">Ask your money</h3>
+      <p className="mt-1 text-sm text-muted-foreground">Type or speak a question about your finances.</p>
+      <div className="mt-3 flex gap-2">
+  <div className="relative flex-grow">
+    <Input
+      aria-label="Question"
+      placeholder="e.g. How much did I spend on groceries this week?"
+      value={question}
+      onChange={(e) => setQuestion(e.target.value)}
+      onKeyDown={(e) => e.key === "Enter" && ask()}
+      className="w-full pr-12"
+    />
+    <button
+      type="button"
+      onClick={toggleMic}
+      aria-label={listening ? "Stop speaking" : "Speak your question"}
+      aria-pressed={listening}
+      className={`absolute right-1 top-1 size-9 rounded-full flex items-center justify-center transition duration-200 ${
+        listening ? "bg-destructive text-destructive-foreground" : "bg-primary text-primary-foreground"
+      }`}
+    >
+      {listening ? <Mic className="size-4" /> : <MicOff className="size-4" />}
+    </button>
+  </div>
+  <Button onClick={ask} disabled={loading || !question.trim()}>
+    {loading ? "Thinking…" : "Ask"}
+  </Button>
+</div>
+      {listening && <p className="mt-1 text-xs text-destructive">Listening… speak your question</p>}
+      {answer && (
+        <div className="mt-4 p-4 rounded-lg bg-accent/30 text-sm whitespace-pre-wrap">{answer}</div>
+      )}
+      <div className="mt-3 text-xs text-muted-foreground">
+        Try: {examples.map((ex, i) => <span key={i} className="mx-1 font-mono">{ex}</span>)}
+      </div>
+    </div>
+  );
 }

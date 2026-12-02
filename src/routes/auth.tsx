@@ -55,6 +55,7 @@ function Auth() {
       <div className="flex items-center justify-center px-4 py-10">
       <div className="w-full max-w-sm">
         <h1 className="text-center font-display text-4xl font-semibold">Gharkhata</h1>
+          <p className="mt-1 text-center text-sm text-primary font-medium">Voice Assisted Finance Manager</p>
         <p className="mt-1 text-center text-sm text-muted-foreground">Track your money, on your own or with your family.</p>
         <div className="mt-6 rounded-2xl border bg-card p-6 shadow-soft">
           {sent ? (

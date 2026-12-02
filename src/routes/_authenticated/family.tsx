@@ -6,7 +6,7 @@ import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { CategoryBars, EntryList, MonthlyComparison, MonthPicker, SummaryCards, VoicePanel, inr, monthRange, previousMonth, thisMonth, totals, type Entry } from "@/components/money/money";
+import { CategoryBars, EntryList, MonthlyComparison, MonthPicker, QueryPanel, SummaryCards, VoicePanel, inr, monthRange, previousMonth, thisMonth, totals, type Entry } from "@/components/money/money";
 
 export const Route = createFileRoute("/_authenticated/family")({
   head: () => ({
@@ -179,6 +179,7 @@ function GroupView({ group, meId }: { group: { id: string; name: string; join_co
       <p className="text-sm text-muted-foreground">Only entries members chose to include in this group appear here.</p>
       <SummaryCards entries={entries} />
       {!members.isLoading && !entriesQuery.isLoading && !previousQuery.isLoading && <MonthlyComparison entries={entries} previousEntries={previousEntries} />}
+      <QueryPanel entries={entries} memberNames={names} mode="family" />
       <div className="rounded-2xl border bg-card p-5 shadow-soft">
         <h3 className="font-display text-lg font-semibold">By member</h3>
         <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
