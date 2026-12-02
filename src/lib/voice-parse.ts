@@ -1,4 +1,15 @@
-export type ParsedEntry = { kind: "income" | "expense"; amount: number; category: string; note: string; confidence?: number };
+export type ParsedEntry = { kind: "income" | "expense"; amount: number; category: string; note: string; confidence?: number; payment?: string };
+
+const PAYMENT: [RegExp, string][] = [
+  [/\b(upi|gpay|google pay|phonepe|phone pe|paytm|bhim)\b/, "UPI"],
+  [/\b(card|credit card|debit card)\b/, "Card"],
+  [/\b(cash|nakad|nagadu)\b/, "Cash"],
+  [/\b(bank transfer|neft|imps|rtgs|net banking)\b/, "Bank"],
+];
+
+export function detectPayment(seg: string): string | undefined {
+  return PAYMENT.find(([re]) => re.test(seg.toLowerCase()))?.[1];
+}
 export type VoiceMode = "personal" | "business";
 
 const INCOME: [RegExp, string][] = [
@@ -48,7 +59,7 @@ const BUSINESS_EXPENSE: [RegExp, string][] = [
   [/\b(expense|spent|paid|kharcha|kharche|diya|diyaa)\b/, "Other Expense"],
 ];
 
-const AMOUNT = /(\d[\d,]*(?:\.\d+)?)\s*(k|thousand|lakh|lakhs|lac|crore)?/;
+const AMOUNT = /(\d[\d,]*(?:\.\d+)?)\s*(k|thousand|hazaar|hazar|hajar|hajaar|lakh|lakhs|lac|crore|sau|hundred)?\b/;
 
 // Hindi/English number words to numeric (excludes amount units: k, lakh, crore, etc.)
 const NUMBER_WORDS: Record<string, number> = {
@@ -57,10 +68,11 @@ const NUMBER_WORDS: Record<string, number> = {
   "eleven": 11, "twelve": 12, "thirteen": 13, "fourteen": 14, "fifteen": 15,
   "sixteen": 16, "seventeen": 17, "eighteen": 18, "nineteen": 19, "twenty": 20,
   "thirty": 30, "forty": 40, "fifty": 50, "sixty": 60, "seventy": 70, "eighty": 80, "ninety": 90,
-  "hundred": 100,
   // Hindi transliterated (excluding hazaar/lakh/crore which are amounts)
   "ek": 1, "do": 2, "teen": 3, "chaar": 4, "paanch": 5, "chhe": 6, "saat": 7, "aath": 8, "nau": 9, "das": 10,
-  "sau": 100,
+  "gyarah": 11, "barah": 12, "pandrah": 15, "bees": 20, "pachchees": 25, "pachees": 25, "tees": 30,
+  "chaalis": 40, "chalis": 40, "pachaas": 50, "pachas": 50, "saath": 60, "sattar": 70, "assi": 80, "nabbe": 90,
+  "dedh": 1.5, "dhai": 2.5, "dhaai": 2.5,
 };
 
 export type SpeechTranscriptResult = { transcript: string; isFinal: boolean; confidence?: number };
@@ -85,7 +97,7 @@ export function collectNewFinalSpeechText(
 
 function toAmount(num: string, unit: string | undefined): number {
   const n = Number(num.replace(/,/g, ""));
-  const mult: Record<string, number> = { k: 1e3, thousand: 1e3, lakh: 1e5, lakhs: 1e5, lac: 1e5, crore: 1e7 };
+  const mult: Record<string, number> = { k: 1e3, thousand: 1e3, hazaar: 1e3, hazar: 1e3, hajar: 1e3, hajaar: 1e3, lakh: 1e5, lakhs: 1e5, lac: 1e5, crore: 1e7, sau: 100, hundred: 100 };
   return n * (unit ? mult[unit] ?? 1 : 1);
 }
 
@@ -113,6 +125,8 @@ export function parseVoiceText(text: string, mode: VoiceMode = "personal"): Pars
       }
     }
 
+    // "twenty five" -> "20 5" -> "25"
+    text = text.replace(/\b([2-9]0) ([1-9])\b/g, (_, a: string, b: string) => String(Number(a) + Number(b)));
     const m = text.match(AMOUNT);
     if (!m || !m[1]) continue;
     const amount = toAmount(m[1], m[2]);
@@ -136,7 +150,8 @@ export function parseVoiceText(text: string, mode: VoiceMode = "personal"): Pars
     } else if (exp) {
       category = exp[1];
     }
-    out.push({ kind, amount, category, note: seg });
+    const payment = detectPayment(seg);
+    out.push({ kind, amount, category, note: seg, ...(payment ? { payment } : {}) });
   }
   return out;
 }

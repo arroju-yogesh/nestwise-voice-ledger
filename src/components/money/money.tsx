@@ -269,7 +269,7 @@ function useSaveEntries() {
       const { data: u } = await supabase.auth.getUser();
       if (!u.user) throw new Error("Please sign in again");
       const { data, error } = await supabase.from("entries")
-        .insert(rows.map((r) => ({ ...r, user_id: u.user.id, shared: groupIds.length > 0 }))).select("id");
+        .insert(rows.map(({ kind, amount, category, note, entry_date }) => ({ kind, amount, category, note, entry_date, user_id: u.user.id, shared: groupIds.length > 0 }))).select("id");
       if (error) throw error;
       if (groupIds.length && data?.length) {
         const { error: ge } = await supabase.from("entry_groups")
@@ -350,7 +350,11 @@ export function VoicePanel({ defaultGroupId, mode = "personal" }: { defaultGroup
   const [supported, setSupported] = useState(true);
   const recRef = useRef<SR | null>(null);
   const save = useSaveEntries();
-  const parsed = parseVoiceText(text, mode);
+  const [edits, setEdits] = useState<Record<number, Partial<ParsedEntry>>>({});
+  const parsed = parseVoiceText(text, mode).map((p, i) => ({ ...p, ...edits[i] }));
+  useEffect(() => setEdits({}), [text]);
+  const cats = mode === "business" ? BUSINESS_CATEGORIES : CATEGORIES;
+  const editAt = (i: number, patch: Partial<ParsedEntry>) => setEdits((prev) => ({ ...prev, [i]: { ...prev[i], ...patch } }));
 
   useEffect(() => {
     const w = window as unknown as Record<string, unknown>;
@@ -431,15 +435,39 @@ export function VoicePanel({ defaultGroupId, mode = "personal" }: { defaultGroup
       />
       {parsed.length > 0 && (
         <div className="mt-3 space-y-2">
+          <p className="text-xs text-muted-foreground">Check and fix anything misheard before saving.</p>
           {parsed.map((p, i) => (
-            <div key={i} className="flex items-center justify-between rounded-lg bg-card px-3 py-2 text-sm">
-              <span>
-                <span className={`mr-2 rounded px-1.5 py-0.5 text-xs font-medium ${p.kind === "income" ? "bg-income/15 text-income" : "bg-expense/15 text-expense"}`}>
-                  {p.kind}
-                </span>
-                {p.category}
-              </span>
-              <span className="font-medium">{inr(p.amount)}</span>
+            <div key={i} className="grid grid-cols-[auto_minmax(0,1fr)_7rem] items-center gap-2 rounded-lg bg-card px-3 py-2 text-sm">
+              <button
+                type="button"
+                aria-label={`Switch entry ${i + 1} between income and expense`}
+                onClick={() => {
+                  const kind = p.kind === "income" ? "expense" : "income";
+                  editAt(i, { kind, category: (kind === "income" ? cats.income[0] : cats.expense[cats.expense.length - 1]) ?? "Other" });
+                }}
+                className={`rounded px-1.5 py-0.5 text-xs font-medium ${p.kind === "income" ? "bg-income/15 text-income" : "bg-expense/15 text-expense"}`}
+              >
+                {p.kind}
+              </button>
+              <div className="flex min-w-0 items-center gap-1.5">
+                <select
+                  aria-label={`Category for entry ${i + 1}`}
+                  value={p.category}
+                  onChange={(e) => editAt(i, { category: e.target.value })}
+                  className="h-8 min-w-0 rounded-md border bg-background px-2 text-sm"
+                >
+                  {[...new Set([p.category, ...cats[p.kind]])].map((c) => <option key={c}>{c}</option>)}
+                </select>
+                {p.payment && <span className="shrink-0 rounded-full bg-primary/15 px-2 py-0.5 text-xs font-medium text-primary">{p.payment}</span>}
+              </div>
+              <Input
+                aria-label={`Amount for entry ${i + 1}`}
+                type="number"
+                inputMode="decimal"
+                className="h-8 text-right"
+                value={p.amount}
+                onChange={(e) => editAt(i, { amount: Number(e.target.value) })}
+              />
             </div>
           ))}
           <GroupPicker value={groupIds} onChange={setGroupIds} className="" />
@@ -448,7 +476,14 @@ export function VoicePanel({ defaultGroupId, mode = "personal" }: { defaultGroup
             disabled={save.isPending}
             onClick={() =>
               save.mutate(
-                { rows: parsed.map((p) => ({ ...p, entry_date: new Date().toISOString().slice(0, 10) })), groupIds },
+                {
+                  rows: parsed.filter((p) => p.amount > 0).map(({ payment, ...p }) => ({
+                    ...p,
+                    note: payment ? `${payment} · ${p.note}` : p.note,
+                    entry_date: new Date().toISOString().slice(0, 10),
+                  })),
+                  groupIds,
+                },
                 { onSuccess: () => { setText(""); toast.success(`Saved ${parsed.length} entries`); } },
               )
             }
@@ -809,7 +844,7 @@ export function QueryPanel({
   const [answer, setAnswer] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [listening, setListening] = useState(false);
-  const recRef = useRef<SpeechRecognition | null>(null);
+  const recRef = useRef<SR | null>(null);
 
   async function ask() {
     if (!question.trim()) return;
@@ -819,22 +854,22 @@ export function QueryPanel({
     await new Promise((r) => setTimeout(r, 500));
     const { parseQuery, answerQuery } = await import("@/lib/query-parser");
     const intent = parseQuery(question, mode);
-    const response = answerQuery(intent, entries, { memberNames, mode });
+    const response = answerQuery(intent, entries, { ...(memberNames ? { memberNames } : {}), mode });
     setAnswer(response);
     setLoading(false);
   }
 
   function toggleMic() {
-    const w = window as unknown as Record<string, unknown>;
-    if (!w["SpeechRecognition"] && !w["webkitSpeechRecognition"]) return;
-    const Ctor = w["SpeechRecognition"] ?? w["webkitSpeechRecognition"] as new () => SpeechRecognition;
+    const w = window as unknown as Record<string, (new () => SR) | undefined>;
+    const Ctor = w["SpeechRecognition"] ?? w["webkitSpeechRecognition"];
+    if (!Ctor) return;
     const rec = new Ctor();
     rec.lang = "en-IN";
     rec.interimResults = false;
     rec.continuous = false;
-    rec.onresult = (e: SpeechRecognitionEvent) => {
-      const transcript = e.results[e.resultIndex][0].transcript;
-      setQuestion(transcript);
+    rec.onresult = (e) => {
+      const transcript = e.results[e.resultIndex]?.[0]?.transcript;
+      if (transcript) setQuestion(transcript);
     };
     rec.onend = () => setListening(false);
     rec.onerror = () => {

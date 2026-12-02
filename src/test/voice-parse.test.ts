@@ -2,6 +2,17 @@ import { describe, expect, it } from "vitest";
 import { collectNewFinalSpeechText, parseVoiceText } from "@/lib/voice-parse";
 
 describe("parseVoiceText", () => {
+  it("understands Hindi spoken amounts", () => {
+    expect(parseVoiceText("salary pachaas hazaar")[0]).toMatchObject({ kind: "income", amount: 50000 });
+    expect(parseVoiceText("dawai do sau")[0]).toMatchObject({ amount: 200, category: "Health" });
+    expect(parseVoiceText("kiraya dedh lakh")[0]).toMatchObject({ amount: 150000, category: "Rent" });
+    expect(parseVoiceText("spent twenty five on milk")[0]).toMatchObject({ amount: 25 });
+  });
+  it("tags the payment method", () => {
+    expect(parseVoiceText("paid groceries 500 by gpay")[0]?.payment).toBe("UPI");
+    expect(parseVoiceText("petrol 1000 cash")[0]?.payment).toBe("Cash");
+    expect(parseVoiceText("rent 15000")[0]?.payment).toBeUndefined();
+  });
   it("splits salary as income and EMI as expense", () => {
     const r = parseVoiceText("I got a salary credited this month of 50,000, and I have already paid my EMI of 10,000");
     expect(r.map((e) => [e.kind, e.amount, e.category])).toEqual([

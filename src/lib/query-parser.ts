@@ -1,6 +1,6 @@
 export type QueryIntent =
-  | { type: "total_spent"; period: "today" | "week" | "month" | "year"; category?: string }
-  | { type: "total_income"; period: "today" | "week" | "month" | "year"; category?: string }
+  | { type: "total_spent"; period: "today" | "week" | "month" | "year"; category?: string | undefined }
+  | { type: "total_income"; period: "today" | "week" | "month" | "year"; category?: string | undefined }
   | { type: "highest_expense"; period: "today" | "week" | "month" | "year" }
   | { type: "category_breakdown"; period: "today" | "week" | "month" | "year" }
   | { type: "business_profit"; period: "today" | "week" | "month" | "year" }
@@ -67,7 +67,7 @@ export function parseQuery(text: string, mode: "personal" | "business" | "family
   // Member spending query (family mode)
   const memberMatch = lower.match(/(?:how much did|what did)\s+(\w+)\s+(?:spend|spent)/);
   if (memberMatch && mode === "family") {
-    return { type: "member_spending", memberName: memberMatch[1], period };
+    return { type: "member_spending", memberName: memberMatch[1] ?? "", period };
   }
 
   // Category breakdown
@@ -125,6 +125,8 @@ export function answerQuery(
   // Filter entries by period
   const now = new Date();
   let filtered = entries;
+  if (intent.type === "unknown") return "Try asking: \"How much did I spend this month?\"";
+  const category = "category" in intent ? intent.category : undefined;
   if (intent.period === "today") {
     const today = now.toISOString().slice(0, 10);
     filtered = entries.filter((e) => e.entry_date === today);
@@ -140,10 +142,10 @@ export function answerQuery(
   }
 
   // Filter by category if specified
-  if (intent.category) {
+  if (category) {
     filtered = filtered.filter((e) =>
-      e.category.toLowerCase().includes(intent.category!) ||
-      CATEGORY_SYNONYMS[intent.category!]?.some((s) => e.category.toLowerCase().includes(s))
+      e.category.toLowerCase().includes(category) ||
+      CATEGORY_SYNONYMS[category]?.some((s) => e.category.toLowerCase().includes(s))
     );
   }
 
