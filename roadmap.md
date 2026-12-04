@@ -7,10 +7,10 @@
 - [x] Add monthly recurring income and expense records with automatic generation (runs when the dashboard opens).
 - [x] Choose per entry which family groups (one, several or none) see it.
 - [ ] Prevent repeated or misread published voice transcripts from saving duplicates or wrong amounts.
-- [ ] Run focused tests and check the preview build.
+- [x] Run focused tests and check the preview build.
 ## Suggestions (one by one)
 - [x] 1. Voice: Hindi spoken amounts, fix-before-save preview, payment method tags
-- [ ] 2. Budgets and overspending alerts
+- [x] 2. Budgets and overspending alerts
 - [ ] 3. Family: who spent what, settle-up
 - [ ] 4. Search, filters, CSV export
 - [ ] 5. Install as phone app

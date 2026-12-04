@@ -3,7 +3,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
-import { CategoryBars, EntryForm, EntryList, MonthlyComparison, MonthPicker, QueryPanel, RecurringEntries, SummaryCards, VoicePanel, monthRange, previousMonth, thisMonth, type Entry } from "@/components/money/money";
+import { BudgetPlanner, CategoryBars, EntryForm, EntryList, MonthlyComparison, MonthPicker, QueryPanel, RecurringEntries, SummaryCards, VoicePanel, monthRange, previousMonth, thisMonth, type Entry } from "@/components/money/money";
 
 export const Route = createFileRoute("/_authenticated/dashboard")({
   head: () => ({
@@ -64,6 +64,7 @@ function Personal() {
         <MonthPicker value={month} onChange={setMonth} />
       </div>
       <SummaryCards entries={entries} />
+      <BudgetPlanner entries={entries} userId={user.id} month={month} />
       {!entriesQuery.isLoading && !previousQuery.isLoading && <MonthlyComparison entries={entries} previousEntries={previousEntries} />}
       <QueryPanel entries={entries} mode="personal" />
       <div className="grid gap-5 md:grid-cols-2">

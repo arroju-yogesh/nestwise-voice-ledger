@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { CalendarDays, Mic, MicOff, Pause, Pencil, Play, Trash2, TrendingDown, TrendingUp, Wallet } from "lucide-react";
+import { CalendarDays, Mic, MicOff, Pause, Pencil, Play, Trash2, TriangleAlert, TrendingDown, TrendingUp, Wallet } from "lucide-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
@@ -166,6 +166,180 @@ export function SummaryCards({ entries }: { entries: Entry[] }) {
         </div>
       ))}
     </div>
+  );
+}
+
+export function categoryExpenseTotal(entries: Entry[], category: string) {
+  return entries.reduce(
+    (total, entry) => total + (entry.kind === "expense" && entry.category === category ? Number(entry.amount) : 0),
+    0,
+  );
+}
+
+export type BudgetAlertStatus = "normal" | "approaching" | "reached" | "over";
+
+export function budgetAlertStatus(spent: number, limit: number): BudgetAlertStatus {
+  if (!(limit > 0)) return "normal";
+  if (spent > limit) return "over";
+  if (spent >= limit) return "reached";
+  if (spent / limit >= 0.8) return "approaching";
+  return "normal";
+}
+
+export function BudgetPlanner({
+  entries,
+  userId,
+  month,
+  groupId,
+}: {
+  entries: Entry[];
+  userId: string;
+  month: string;
+  groupId?: string;
+}) {
+  const queryClient = useQueryClient();
+  const [category, setCategory] = useState("Rent");
+  const [amount, setAmount] = useState("");
+  const queryKey = ["budgets", userId, groupId ?? "personal"];
+  const budgetsQuery = useQuery({
+    queryKey,
+    queryFn: async () => {
+      let request = supabase.from("spending_budgets").select("*").order("category");
+      if (groupId) request = request.eq("group_id", groupId);
+      else request = request.is("group_id", null).eq("user_id", userId);
+      const { data, error } = await request;
+      if (error) throw error;
+      return data;
+    },
+  });
+  const budgets = budgetsQuery.data ?? [];
+  const save = useMutation({
+    mutationFn: async () => {
+      const monthlyLimit = Number(amount);
+      if (!(monthlyLimit > 0) || !Number.isFinite(monthlyLimit)) throw new Error("Enter a monthly limit above 0");
+      let existingRequest = supabase.from("spending_budgets").select("id").eq("category", category);
+      if (groupId) existingRequest = existingRequest.eq("group_id", groupId);
+      else existingRequest = existingRequest.is("group_id", null).eq("user_id", userId);
+      const { data: existing, error: lookupError } = await existingRequest.maybeSingle();
+      if (lookupError) throw lookupError;
+      if (existing) {
+        const { error } = await supabase.from("spending_budgets").update({ monthly_limit: monthlyLimit }).eq("id", existing.id);
+        if (error) throw error;
+        return;
+      }
+      const row = groupId
+        ? { group_id: groupId, category, monthly_limit: monthlyLimit }
+        : { user_id: userId, category, monthly_limit: monthlyLimit };
+      const { error } = await supabase.from("spending_budgets").insert(row);
+      if (error) throw error;
+    },
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey });
+      setAmount("");
+      toast.success("Monthly budget saved");
+    },
+    onError: (error: Error) => toast.error(error.message),
+  });
+  const remove = useMutation({
+    mutationFn: async (id: string) => {
+      const { error } = await supabase.from("spending_budgets").delete().eq("id", id);
+      if (error) throw error;
+    },
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey });
+      toast.success("Budget removed");
+    },
+    onError: (error: Error) => toast.error(error.message),
+  });
+  const monthLabel = new Intl.DateTimeFormat("en-IN", { month: "long", year: "numeric", timeZone: "UTC" })
+    .format(new Date(`${month}-01T00:00:00Z`));
+
+  return (
+    <section className="rounded-2xl border bg-card p-5 shadow-soft">
+      <div className="flex flex-wrap items-end justify-between gap-2">
+        <div>
+          <h2 className="font-display text-lg font-semibold">Monthly budgets</h2>
+          <p className="text-sm text-muted-foreground">Spending in {monthLabel}</p>
+        </div>
+        {groupId && <span className="text-xs font-medium text-primary">Shared with this family group</span>}
+      </div>
+
+      <form
+        className="mt-4 grid gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto]"
+        onSubmit={(event) => {
+          event.preventDefault();
+          save.mutate();
+        }}
+      >
+        <select aria-label="Budget category" value={category} onChange={(event) => setCategory(event.target.value)} className="h-9 rounded-md border bg-background px-3 text-sm">
+          {CATEGORIES.expense.map((item) => <option key={item}>{item}</option>)}
+        </select>
+        <Input aria-label="Monthly budget limit" type="number" min="0.01" step="any" placeholder="Monthly limit (₹)" value={amount} onChange={(event) => setAmount(event.target.value)} />
+        <Button type="submit" disabled={save.isPending || !amount}>{save.isPending ? "Saving…" : "Save budget"}</Button>
+      </form>
+
+      {budgetsQuery.isLoading ? (
+        <p className="mt-4 text-sm text-muted-foreground">Loading budgets…</p>
+      ) : budgetsQuery.isError ? (
+        <p role="alert" className="mt-4 text-sm text-destructive">Budgets could not be loaded.</p>
+      ) : budgets.length === 0 ? (
+        <p className="mt-4 text-sm text-muted-foreground">No budgets set for this view yet.</p>
+      ) : (
+        <ul className="mt-2 divide-y">
+          {budgets.map((budget) => {
+            const limit = Number(budget.monthly_limit);
+            const spent = categoryExpenseTotal(entries, budget.category);
+            const status = budgetAlertStatus(spent, limit);
+            const percent = limit > 0 ? Math.round((spent / limit) * 100) : 0;
+            const alertText = status === "over"
+              ? `Over by ${inr(spent - limit)} in ${monthLabel}.`
+              : status === "reached"
+                ? `The monthly limit has been reached in ${monthLabel}.`
+                : `${percent}% used — ${inr(Math.max(0, limit - spent))} left.`;
+            return (
+              <li key={budget.id} className="py-4">
+                <div className="flex items-start justify-between gap-3">
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+                      <h3 className="font-medium">{budget.category}</h3>
+                      <p className="text-sm tabular-nums">
+                        <span className={status === "over" || status === "reached" ? "font-semibold text-expense" : "font-medium"}>{inr(spent)}</span>
+                        <span className="text-muted-foreground"> of {inr(limit)}</span>
+                      </p>
+                    </div>
+                    <div className="mt-2 flex items-center gap-3">
+                      <Progress
+                        value={Math.min(100, Math.max(0, (spent / limit) * 100))}
+                        aria-label={`${budget.category} budget used`}
+                        className={status === "normal" ? "" : "[&>div]:bg-expense"}
+                      />
+                      <span className="w-12 shrink-0 text-right text-xs tabular-nums text-muted-foreground">{percent}%</span>
+                    </div>
+                    {status !== "normal" && (
+                      <div role="alert" aria-live="polite" className={`mt-3 flex items-start gap-2 rounded-lg border px-3 py-2 text-sm ${status === "approaching" ? "border-expense/30 bg-expense/10 text-expense" : "border-destructive/30 bg-destructive/10 text-destructive"}`}>
+                        <TriangleAlert aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
+                        <p>
+                          <span className="font-semibold">{status === "over" ? "Over budget" : status === "reached" ? "Limit reached" : "Nearing your limit"}</span>
+                          <span className="ml-1">{alertText}</span>
+                        </p>
+                      </div>
+                    )}
+                  </div>
+                  <div className="flex shrink-0 items-center gap-1">
+                    <Button type="button" variant="ghost" size="icon" aria-label={`Edit ${budget.category} budget`} title="Edit budget" onClick={() => { setCategory(budget.category); setAmount(String(limit)); }}>
+                      <Pencil className="size-4" />
+                    </Button>
+                    <Button type="button" variant="ghost" size="icon" aria-label={`Remove ${budget.category} budget`} title="Remove budget" disabled={remove.isPending} onClick={() => remove.mutate(budget.id)}>
+                      <Trash2 className="size-4" />
+                    </Button>
+                  </div>
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </section>
   );
 }
 

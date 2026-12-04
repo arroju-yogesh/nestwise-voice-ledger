@@ -26,6 +26,7 @@ export type Database = {
           shared: boolean
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           amount: number
           category?: string
@@ -55,6 +56,7 @@ export type Database = {
           entry_id: string
           group_id: string
         }
+        ComputedFields: never
         Insert: {
           entry_id: string
           group_id: string
@@ -88,6 +90,7 @@ export type Database = {
           name: string
           owner_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: string
@@ -110,6 +113,7 @@ export type Database = {
           joined_at: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           group_id: string
           joined_at?: string
@@ -136,6 +140,7 @@ export type Database = {
           display_name: string
           id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           display_name?: string
@@ -163,6 +168,7 @@ export type Database = {
           starts_on: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           active?: boolean
           amount: number
@@ -198,6 +204,7 @@ export type Database = {
           group_id: string
           recurring_id: string
         }
+        ComputedFields: never
         Insert: {
           group_id: string
           recurring_id: string
@@ -219,6 +226,42 @@ export type Database = {
             columns: ["recurring_id"]
             isOneToOne: false
             referencedRelation: "recurring_entries"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      spending_budgets: {
+        Row: {
+          category: string
+          created_at: string
+          group_id: string | null
+          id: string
+          monthly_limit: number
+          user_id: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          category: string
+          created_at?: string
+          group_id?: string | null
+          id?: string
+          monthly_limit: number
+          user_id?: string | null
+        }
+        Update: {
+          category?: string
+          created_at?: string
+          group_id?: string | null
+          id?: string
+          monthly_limit?: number
+          user_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "spending_budgets_group_id_fkey"
+            columns: ["group_id"]
+            isOneToOne: false
+            referencedRelation: "family_groups"
             referencedColumns: ["id"]
           },
         ]
@@ -248,7 +291,10 @@ export type Database = {
         Args: { _entry: string; _user: string }
         Returns: boolean
       }
-      generate_due_recurring_entries: { Args: never; Returns: number }
+      generate_due_recurring_entries: {
+        Args: Record<PropertyKey, never>
+        Returns: number
+      }
       is_group_member: {
         Args: { _group: string; _user: string }
         Returns: boolean
