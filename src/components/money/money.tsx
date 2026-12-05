@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Link } from "@tanstack/react-router";
+import { Progress } from "@/components/ui/progress";
 
 export type Entry = {
   id: string;
@@ -227,9 +228,12 @@ export function BudgetPlanner({
         if (error) throw error;
         return;
       }
-      const row = groupId
-        ? { group_id: groupId, category, monthly_limit: monthlyLimit }
-        : { user_id: userId, category, monthly_limit: monthlyLimit };
+      const row = {
+        group_id: groupId ?? null,
+        user_id: groupId ? null : userId,
+        category,
+        monthly_limit: monthlyLimit,
+      };
       const { error } = await supabase.from("spending_budgets").insert(row);
       if (error) throw error;
     },
