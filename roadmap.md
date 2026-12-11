@@ -1,5 +1,11 @@
 # Requested improvements
 
+## Phase 1: Dashboard restructure & mobile-first UX
+- [x] Put quick entry first and organize Overview, Daily log, and Planning.
+- [x] Add a conservative daily spending estimate and session-only amount privacy.
+- [x] Verify signed-in saving, mobile layouts, calculations, and build health.
+- Phase 2 SMS parsing is deferred until Phase 1 is complete.
+
 - [ ] Verify monthly spending comparisons on personal and family views.
 - [ ] Verify editing saved entries.
 - [ ] Verify the requested Hindi/Telugu voice keywords using free rules.

@@ -6,6 +6,7 @@ import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { PrivateValue } from "@/components/money/privacy";
 import { BudgetPlanner, CategoryBars, EntryList, MonthlyComparison, MonthPicker, QueryPanel, SummaryCards, VoicePanel, inr, monthRange, previousMonth, thisMonth, totals, type Entry } from "@/components/money/money";
 
 export const Route = createFileRoute("/_authenticated/family")({
@@ -190,8 +191,8 @@ function GroupView({ group, meId }: { group: { id: string; name: string; join_co
               <div key={m.id} className="rounded-xl bg-muted/60 p-3">
                 <div className="font-medium">{m.name}{m.id === meId ? " (you)" : ""}</div>
                 <div className="mt-1 flex justify-between text-sm">
-                  <span className="text-income">+{inr(t.income)}</span>
-                  <span className="text-expense">−{inr(t.expense)}</span>
+                  <span className="text-income"><PrivateValue>+{inr(t.income)}</PrivateValue></span>
+                  <span className="text-expense"><PrivateValue>−{inr(t.expense)}</PrivateValue></span>
                 </div>
               </div>
             );

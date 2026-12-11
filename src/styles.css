@@ -77,6 +77,25 @@
   --color-sidebar-ring: var(--sidebar-ring);
 }
 
+.app-header {
+  padding-top: env(safe-area-inset-top, 0px);
+}
+
+.app-main {
+  padding-bottom: max(2rem, env(safe-area-inset-bottom, 0px));
+  padding-left: max(1rem, env(safe-area-inset-left, 0px));
+  padding-right: max(1rem, env(safe-area-inset-right, 0px));
+}
+
+@media (max-width: 639px) {
+  .app-main input, .app-main textarea, .app-main select { font-size: 16px; min-width: 0; max-width: 100%; }
+  .app-main button { min-height: 44px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
+}
+
 :root {
   --radius: 0.75rem;
   --background: oklch(0.982 0.008 85);

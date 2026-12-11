@@ -9,6 +9,7 @@ import { Input } from "@/components/ui/input";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Link } from "@tanstack/react-router";
 import { Progress } from "@/components/ui/progress";
+import { PrivateValue } from "@/components/money/privacy";
 
 export type Entry = {
   id: string;
@@ -144,7 +145,7 @@ export function MonthlyComparison({ entries, previousEntries }: { entries: Entry
   return (
     <div aria-live="polite" className="flex items-center gap-3 rounded-lg border bg-accent/30 px-4 py-3 text-sm">
       <Icon aria-hidden="true" className={`size-5 shrink-0 ${color}`} />
-      <p className={color}>{message}</p>
+      <p className={color}><PrivateValue>{message}</PrivateValue></p>
     </div>
   );
 }
@@ -154,16 +155,16 @@ export function SummaryCards({ entries }: { entries: Entry[] }) {
   const items = [
     { label: "Total income", value: t.income, icon: TrendingUp, cls: "text-income" },
     { label: "Total expenses", value: t.expense, icon: TrendingDown, cls: "text-expense" },
-    { label: "Saved this month", value: t.balance, icon: Wallet, cls: t.balance >= 0 ? "text-foreground" : "text-expense" },
+    { label: "Remaining income", value: t.balance, icon: Wallet, cls: t.balance >= 0 ? "text-foreground" : "text-expense" },
   ];
   return (
-    <div className="grid gap-3 sm:grid-cols-3">
+    <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
       {items.map((i) => (
-        <div key={i.label} className="rounded-2xl border bg-card p-5 shadow-soft">
+        <div key={i.label} className="min-w-0 rounded-lg border bg-card p-4 last:col-span-2 sm:last:col-span-1">
           <div className="flex items-center gap-2 text-sm text-muted-foreground">
             <i.icon className="size-4" /> {i.label}
           </div>
-          <div className={`mt-2 font-display text-3xl font-semibold ${i.cls}`}>{inr(i.value)}</div>
+          <div className={`mt-2 break-words font-display text-2xl font-semibold ${i.cls}`}><PrivateValue>{inr(i.value)}</PrivateValue></div>
         </div>
       ))}
     </div>
@@ -259,7 +260,7 @@ export function BudgetPlanner({
     .format(new Date(`${month}-01T00:00:00Z`));
 
   return (
-    <section className="rounded-2xl border bg-card p-5 shadow-soft">
+    <section className="border-b pb-5">
       <div className="flex flex-wrap items-end justify-between gap-2">
         <div>
           <h2 className="font-display text-lg font-semibold">Monthly budgets</h2>
@@ -307,8 +308,8 @@ export function BudgetPlanner({
                     <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
                       <h3 className="font-medium">{budget.category}</h3>
                       <p className="text-sm tabular-nums">
-                        <span className={status === "over" || status === "reached" ? "font-semibold text-expense" : "font-medium"}>{inr(spent)}</span>
-                        <span className="text-muted-foreground"> of {inr(limit)}</span>
+                        <PrivateValue><span className={status === "over" || status === "reached" ? "font-semibold text-expense" : "font-medium"}>{inr(spent)}</span>
+                        <span className="text-muted-foreground"> of {inr(limit)}</span></PrivateValue>
                       </p>
                     </div>
                     <div className="mt-2 flex items-center gap-3">
@@ -324,7 +325,7 @@ export function BudgetPlanner({
                         <TriangleAlert aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
                         <p>
                           <span className="font-semibold">{status === "over" ? "Over budget" : status === "reached" ? "Limit reached" : "Nearing your limit"}</span>
-                          <span className="ml-1">{alertText}</span>
+                          <span className="ml-1"><PrivateValue>{alertText}</PrivateValue></span>
                         </p>
                       </div>
                     )}
@@ -353,7 +354,7 @@ export function CategoryBars({ entries, title = "Where the money went" }: { entr
   const rows = [...map.entries()].sort((a, b) => b[1] - a[1]);
   const max = rows[0]?.[1] ?? 1;
   return (
-    <div className="rounded-2xl border bg-card p-5 shadow-soft">
+    <div className="min-w-0 border-t pt-4">
       <h3 className="font-display text-lg font-semibold">{title}</h3>
       {rows.length === 0 ? (
         <p className="mt-3 text-sm text-muted-foreground">No expenses this month yet.</p>
@@ -361,9 +362,9 @@ export function CategoryBars({ entries, title = "Where the money went" }: { entr
         <ul className="mt-4 space-y-3">
           {rows.map(([cat, amt]) => (
             <li key={cat}>
-              <div className="flex justify-between text-sm">
+              <div className="flex flex-wrap justify-between gap-2 text-sm">
                 <span>{cat}</span>
-                <span className="font-medium">{inr(amt)}</span>
+                <span className="font-medium"><PrivateValue>{inr(amt)}</PrivateValue></span>
               </div>
               <div className="mt-1 h-2 rounded-full bg-muted">
                 <div className="h-2 rounded-full bg-expense" style={{ width: `${(amt / max) * 100}%` }} />
@@ -391,7 +392,7 @@ export function BusinessSummaryCards({ entries }: { entries: Entry[] }) {
           <div className="flex items-center gap-2 text-sm text-muted-foreground">
             <i.icon className="size-4" /> {i.label}
           </div>
-          <div className={`mt-2 font-display text-3xl font-semibold ${i.cls}`}>{inr(i.value)}</div>
+          <div className={`mt-2 break-words font-display text-2xl font-semibold ${i.cls}`}><PrivateValue>{inr(i.value)}</PrivateValue></div>
         </div>
       ))}
     </div>
@@ -473,7 +474,7 @@ export function EntryForm({ defaultKind = "expense", defaultCategory = "Other" }
 
   return (
     <form
-      className="rounded-2xl border bg-card p-5 shadow-soft"
+      className="min-w-0 py-2"
       onSubmit={(e) => {
         e.preventDefault();
         const n = Number(amount);
@@ -490,7 +491,7 @@ export function EntryForm({ defaultKind = "expense", defaultCategory = "Other" }
       <h3 className="font-display text-lg font-semibold">Add manually</h3>
       <div className="mt-3 grid grid-cols-2 gap-1 rounded-xl bg-muted p-1">
         {(["expense", "income"] as const).map((k) => (
-          <button
+          <Button
             key={k}
             type="button"
             onClick={() => {
@@ -500,7 +501,7 @@ export function EntryForm({ defaultKind = "expense", defaultCategory = "Other" }
             className={`rounded-lg py-2 text-sm font-medium capitalize ${kind === k ? "bg-card shadow-soft" : "text-muted-foreground"}`}
           >
             {k}
-          </button>
+          </Button>
         ))}
       </div>
       <div className="mt-3 grid gap-3 sm:grid-cols-2">
@@ -521,7 +522,7 @@ export function EntryForm({ defaultKind = "expense", defaultCategory = "Other" }
 
 type SR = { start: () => void; stop: () => void; lang: string; interimResults: boolean; continuous: boolean; onresult: ((e: { resultIndex: number; results: ArrayLike<ArrayLike<{ transcript: string }> & { isFinal: boolean }> }) => void) | null; onend: (() => void) | null; onerror: (() => void) | null };
 
-export function VoicePanel({ defaultGroupId, mode = "personal" }: { defaultGroupId?: string; mode?: VoiceMode }) {
+export function VoicePanel({ defaultGroupId, mode = "personal", compact = false }: { defaultGroupId?: string; mode?: VoiceMode; compact?: boolean }) {
   const [groupIds, setGroupIds] = useState<string[]>(defaultGroupId ? [defaultGroupId] : []);
   const [text, setText] = useState("");
   const [listening, setListening] = useState(false);
@@ -537,6 +538,7 @@ export function VoicePanel({ defaultGroupId, mode = "personal" }: { defaultGroup
   useEffect(() => {
     const w = window as unknown as Record<string, unknown>;
     if (!w["SpeechRecognition"] && !w["webkitSpeechRecognition"]) setSupported(false);
+    return () => { recRef.current?.stop(); };
   }, []);
 
   function toggle() {
@@ -573,28 +575,29 @@ export function VoicePanel({ defaultGroupId, mode = "personal" }: { defaultGroup
   }
 
   return (
-    <div className="rounded-2xl border bg-accent/40 p-5 shadow-soft">
-      <h3 className="text-center font-display text-lg font-semibold">Say it</h3>
-      <p className="mt-1 text-center text-sm text-muted-foreground">
+    <div className={compact ? "grid items-start gap-4 py-2 sm:grid-cols-[12rem_minmax(0,1fr)]" : "min-w-0 rounded-lg border bg-accent/40 p-4 shadow-soft"}>
+      <div className={compact ? "grid grid-cols-[6rem_minmax(0,1fr)] items-center gap-3 sm:block" : ""}>
+      {!compact && <h3 className="text-center font-display text-lg font-semibold">Say it</h3>}
+      {!compact && <p className="mt-1 text-center text-sm text-muted-foreground">
         {mode === "business"
           ? 'e.g. "Sold 3000 rupees, paid supplier 500"'
           : 'e.g. "Salary 50,000 and paid EMI 10,000"'}
-      </p>
-      <div className="mt-5 flex justify-center">
+      </p>}
+      <div className="mt-2 flex justify-center">
         <div className="relative">
           {listening && <span aria-hidden className="absolute inset-0 animate-ping rounded-full bg-destructive/25" />}
-          <button
+          <Button
             type="button"
             onClick={toggle}
             disabled={!supported}
             aria-label={listening ? "Stop speaking" : "Speak your entry"}
             aria-pressed={listening}
-            className={`relative grid size-24 place-items-center rounded-full text-primary-foreground shadow-soft transition active:scale-95 disabled:cursor-not-allowed disabled:opacity-40 ${
+            className={`relative grid size-24 place-items-center rounded-full p-0 text-primary-foreground shadow-soft transition active:scale-95 disabled:cursor-not-allowed disabled:opacity-40 [&_svg]:size-10 ${
               listening ? "bg-destructive hover:bg-destructive/90" : "bg-primary hover:bg-primary/90"
             }`}
           >
             {listening ? <MicOff className="size-10" /> : <Mic className="size-10" />}
-          </button>
+          </Button>
         </div>
       </div>
       <p className={`mt-3 text-center text-sm font-medium ${listening ? "text-destructive" : "text-muted-foreground"}`}>
@@ -604,19 +607,21 @@ export function VoicePanel({ defaultGroupId, mode = "personal" }: { defaultGroup
             ? "Tap the mic and speak your entry"
             : "Voice isn't supported in this browser. Try Chrome, or type below."}
       </p>
+      </div>
+      <div className="min-w-0">
       <textarea
         aria-label="Spoken text"
         value={text}
         onChange={(e) => setText(e.target.value)}
         placeholder="Your words appear here. You can also type."
-        className="mt-3 min-h-20 w-full rounded-md border bg-background p-3 text-sm"
+        className="mt-3 min-h-20 w-full rounded-md border bg-background p-3 text-sm sm:mt-0"
       />
       {parsed.length > 0 && (
         <div className="mt-3 space-y-2">
           <p className="text-xs text-muted-foreground">Check and fix anything misheard before saving.</p>
           {parsed.map((p, i) => (
-            <div key={i} className="grid grid-cols-[auto_minmax(0,1fr)_7rem] items-center gap-2 rounded-lg bg-card px-3 py-2 text-sm">
-              <button
+            <div key={i} className="grid min-w-0 grid-cols-[auto_minmax(0,1fr)] items-center gap-2 rounded-lg bg-card px-3 py-2 text-sm sm:grid-cols-[auto_minmax(0,1fr)_7rem]">
+              <Button
                 type="button"
                 aria-label={`Switch entry ${i + 1} between income and expense`}
                 onClick={() => {
@@ -626,13 +631,13 @@ export function VoicePanel({ defaultGroupId, mode = "personal" }: { defaultGroup
                 className={`rounded px-1.5 py-0.5 text-xs font-medium ${p.kind === "income" ? "bg-income/15 text-income" : "bg-expense/15 text-expense"}`}
               >
                 {p.kind}
-              </button>
+              </Button>
               <div className="flex min-w-0 items-center gap-1.5">
                 <select
                   aria-label={`Category for entry ${i + 1}`}
                   value={p.category}
                   onChange={(e) => editAt(i, { category: e.target.value })}
-                  className="h-8 min-w-0 rounded-md border bg-background px-2 text-sm"
+                  className="h-9 w-full min-w-0 rounded-md border bg-background px-2 text-sm"
                 >
                   {[...new Set([p.category, ...cats[p.kind]])].map((c) => <option key={c}>{c}</option>)}
                 </select>
@@ -642,7 +647,7 @@ export function VoicePanel({ defaultGroupId, mode = "personal" }: { defaultGroup
                 aria-label={`Amount for entry ${i + 1}`}
                 type="number"
                 inputMode="decimal"
-                className="h-8 text-right"
+                className="col-span-2 h-11 text-right sm:col-span-1 sm:h-9"
                 value={p.amount}
                 onChange={(e) => editAt(i, { amount: Number(e.target.value) })}
               />
@@ -670,6 +675,7 @@ export function VoicePanel({ defaultGroupId, mode = "personal" }: { defaultGroup
           </Button>
         </div>
       )}
+      </div>
     </div>
   );
 }
@@ -748,7 +754,7 @@ export function RecurringEntries({ userId }: { userId: string }) {
     .format(new Date(`${firstMonthlyOccurrence(Number(day))}T00:00:00Z`));
 
   return (
-    <section className="rounded-2xl border bg-card p-5 shadow-soft">
+    <section className="min-w-0 border-t pt-5">
       <div className="flex items-center gap-2">
         <CalendarDays aria-hidden="true" className="size-5 text-primary" />
         <h2 className="font-display text-lg font-semibold">Monthly automatic entries</h2>
@@ -806,11 +812,11 @@ export function RecurringEntries({ userId }: { userId: string }) {
               <li key={item.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
                 <div className="min-w-0">
                   <div className="font-medium">
-                    {item.category} · {item.kind === "income" ? "+" : "−"}{inr(Number(item.amount))}
+                    {item.category} · <PrivateValue>{item.kind === "income" ? "+" : "−"}{inr(Number(item.amount))}</PrivateValue>
                     <span className="ml-2 text-xs text-muted-foreground">{groupLabel(item.recurring_entry_groups.map((g) => g.group_id), myGroups.data ?? [])}</span>
                   </div>
                   <div className="text-sm text-muted-foreground">
-                    Day {item.day_of_month} each month · {item.active ? "Active" : "Paused"}{item.note ? ` · ${item.note}` : ""}
+                    Day {item.day_of_month} each month · {item.active ? "Active" : "Paused"}{item.note && <> · <PrivateValue>{item.note}</PrivateValue></>}
                   </div>
                 </div>
                 <div className="flex items-center gap-1">
@@ -884,35 +890,35 @@ export function EntryList({ entries, meId, names }: { entries: Entry[]; meId: st
     onError: (e: Error) => toast.error(e.message),
   });
   return (
-    <div className="rounded-2xl border bg-card p-5 shadow-soft">
+    <div className="min-w-0 border-t pt-4">
       <h3 className="font-display text-lg font-semibold">Entries</h3>
       {entries.length === 0 ? (
         <p className="mt-3 text-sm text-muted-foreground">Nothing added for this month.</p>
       ) : (
         <ul className="mt-3 divide-y">
           {entries.map((e) => (
-            <li key={e.id} className="grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-x-3 gap-y-2 py-2.5">
+            <li key={e.id} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2 py-3 sm:grid-cols-[minmax(0,1fr)_auto_auto]">
               <div className="min-w-0">
                 <div className="truncate text-sm font-medium">
                   {e.category}
                   {names && <span className="ml-2 text-xs text-muted-foreground">· {names[e.user_id] ?? "Member"}</span>}
                 </div>
-                <div className="truncate text-xs text-muted-foreground">{e.entry_date}{e.note ? ` · ${e.note}` : ""}</div>
+                <div className="truncate text-xs text-muted-foreground">{e.entry_date}{e.note && <> · <PrivateValue>{e.note}</PrivateValue></>}</div>
               </div>
               <span className={`text-sm font-semibold ${e.kind === "income" ? "text-income" : "text-expense"}`}>
-                {e.kind === "income" ? "+" : "−"}{inr(Number(e.amount))}
+                <PrivateValue>{e.kind === "income" ? "+" : "−"}{inr(Number(e.amount))}</PrivateValue>
               </span>
-              <div className="flex items-center justify-end gap-1">
+              <div className="col-span-2 flex flex-wrap items-center justify-end gap-1 sm:col-span-1">
                 {e.user_id === meId && !names && (
                   <Popover>
                     <PopoverTrigger asChild>
-                      <button
+                      <Button variant="ghost"
                         type="button"
                         title="Choose which family groups see this entry"
                         className={`max-w-32 truncate rounded-full px-2 py-0.5 text-xs font-medium ${e.entry_groups?.length ? "bg-primary/15 text-primary" : "bg-muted text-muted-foreground"}`}
                       >
                         {groupLabel((e.entry_groups ?? []).map((g) => g.group_id), myGroups.data ?? [])}
-                      </button>
+                      </Button>
                     </PopoverTrigger>
                     <PopoverContent className="w-64">
                       <GroupPicker
@@ -999,7 +1005,7 @@ export function EntryList({ entries, meId, names }: { entries: Entry[]; meId: st
 }
 
 export function MonthPicker({ value, onChange }: { value: string; onChange: (v: string) => void }) {
-  return <Input aria-label="Month" type="month" value={value} onChange={(e) => onChange(e.target.value || thisMonth())} className="w-44" />;
+  return <Input aria-label="Month" type="month" value={value} onChange={(e) => onChange(e.target.value || thisMonth())} className="w-48" />;
 }
 
 export function groupLabel(ids: string[], groups: Group[]) {
@@ -1071,11 +1077,11 @@ export function QueryPanel({
     : ['"How much did I spend this week?"', '"What was my highest expense this month?"', '"Show me spending by category"'];
 
   return (
-    <div className="rounded-2xl border bg-card p-5 shadow-soft">
+    <div className="min-w-0 border-t pt-4">
       <h3 className="font-display text-lg font-semibold">Ask your money</h3>
       <p className="mt-1 text-sm text-muted-foreground">Type or speak a question about your finances.</p>
       <div className="mt-3 flex gap-2">
-  <div className="relative flex-grow">
+  <div className="relative min-w-0 flex-grow">
     <Input
       aria-label="Question"
       placeholder="e.g. How much did I spend on groceries this week?"
@@ -1102,7 +1108,7 @@ export function QueryPanel({
 </div>
       {listening && <p className="mt-1 text-xs text-destructive">Listening… speak your question</p>}
       {answer && (
-        <div className="mt-4 p-4 rounded-lg bg-accent/30 text-sm whitespace-pre-wrap">{answer}</div>
+        <div className="mt-4 break-words p-4 rounded-lg bg-accent/30 text-sm whitespace-pre-wrap"><PrivateValue>{answer}</PrivateValue></div>
       )}
       <div className="mt-3 text-xs text-muted-foreground">
         Try: {examples.map((ex, i) => <span key={i} className="mx-1 font-mono">{ex}</span>)}
