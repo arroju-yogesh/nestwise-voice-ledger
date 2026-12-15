@@ -1,3 +1,4 @@
+import { MonthlyAnalytics } from "@/components/money/monthly-analytics";
 import { useEffect, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
@@ -112,9 +113,10 @@ function Personal() {
             </div>
             <p className="max-w-xs text-xs leading-relaxed text-muted-foreground">Based on recorded income, less recorded expenses and unrecorded monthly commitments. Not your bank balance.</p>
           </section>
-          {entriesQuery.isError ? <p role="alert" className="text-destructive">Your entries could not be loaded. Please refresh.</p> : entriesQuery.isPending ? <p className="text-muted-foreground">Loading your month…</p> : <SummaryCards entries={entries} />}
+          {entriesQuery.isError ? <p role="alert" className="text-destructive">Your entries could not be loaded. Please refresh.</p> : entriesQuery.isPending ? <p className="text-muted-foreground">Loading your month…</p> : <SummaryCards entries={entries} userId={user.id} month={month} />}
+          <MonthlyAnalytics userId={user.id} month={month} onMonthChange={setMonth} />
           {entriesQuery.isSuccess && previousQuery.isSuccess && <MonthlyComparison entries={entries} previousEntries={previousEntries} />}
-          <div className="grid gap-5 md:grid-cols-2"><CategoryBars entries={entries} /><QueryPanel entries={entries} mode="personal" /></div>
+          <div className="grid gap-5 md:grid-cols-2"><CategoryBars entries={entries} /><QueryPanel entries={entries} userId={user.id} mode="personal" /></div>
         </TabsContent>
         <TabsContent value="log" className="mt-5">
           {entriesQuery.isError ? <p role="alert">Your entries could not be loaded.</p> : entriesQuery.isPending ? <p>Loading entries…</p> : <EntryList entries={entries} meId={user.id} />}

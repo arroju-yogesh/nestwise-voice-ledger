@@ -36,6 +36,13 @@
       "when": 1796375081011,
       "tag": "0004_create_spending_budgets",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1797306594542,
+      "tag": "0005_monthly_finance_analytics",
+      "breakpoints": true
     }
   ]
 }

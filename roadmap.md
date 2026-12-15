@@ -1,5 +1,10 @@
 # Requested improvements
 
+## Monthly analytics
+- [x] Add secure monthly income, expenses, and savings summaries for personal and family views.
+- [x] Support current month, last month, named months, and every-month summaries in finance chat.
+- [x] Verify calculations, signed-in desktop/mobile display, and build health.
+
 ## Phase 1: Dashboard restructure & mobile-first UX
 - [x] Put quick entry first and organize Overview, Daily log, and Planning.
 - [x] Add a conservative daily spending estimate and session-only amount privacy.

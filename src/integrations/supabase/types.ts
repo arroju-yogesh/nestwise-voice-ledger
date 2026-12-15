@@ -300,6 +300,16 @@ export type Database = {
         Returns: boolean
       }
       join_family_group: { Args: { _code: string }; Returns: string }
+      monthly_finance_analytics: {
+        Args: { _group_id?: string }
+        Returns: {
+          entry_count: number
+          expense: number
+          income: number
+          month: string
+          savings: number
+        }[]
+      }
       owns_entry: { Args: { _entry: string; _user: string }; Returns: boolean }
       owns_recurring: { Args: { _r: string; _user: string }; Returns: boolean }
       shares_group: { Args: { _a: string; _b: string }; Returns: boolean }

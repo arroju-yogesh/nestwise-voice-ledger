@@ -1,3 +1,4 @@
+import { MonthlyAnalytics } from "@/components/money/monthly-analytics";
 import { useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -178,10 +179,11 @@ function GroupView({ group, meId }: { group: { id: string; name: string; join_co
         <MonthPicker value={month} onChange={setMonth} />
       </div>
       <p className="text-sm text-muted-foreground">Only entries members chose to include in this group appear here.</p>
-      <SummaryCards entries={entries} />
+      <SummaryCards entries={entries} userId={meId} groupId={group.id} month={month} />
+      <MonthlyAnalytics userId={meId} groupId={group.id} month={month} onMonthChange={setMonth} />
       <BudgetPlanner entries={entries} userId={meId} month={month} groupId={group.id} />
       {!members.isLoading && !entriesQuery.isLoading && !previousQuery.isLoading && <MonthlyComparison entries={entries} previousEntries={previousEntries} />}
-      <QueryPanel entries={entries} memberNames={names} mode="family" />
+      <QueryPanel entries={entries} userId={meId} groupId={group.id} memberNames={names} mode="family" />
       <div className="rounded-2xl border bg-card p-5 shadow-soft">
         <h3 className="font-display text-lg font-semibold">By member</h3>
         <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">

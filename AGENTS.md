@@ -40,3 +40,4 @@ use the editor.
 - Personal dashboard keeps quick entry above Overview, Daily log, and Planning; entry-method panels stay mounted to preserve unsaved drafts.
 - Daily spending estimates use recorded income minus recorded expenses and active monthly expense rules not generated in that month; exclude future income and non-current months to avoid optimistic or double-counted estimates.
 - Displayed financial values use the authenticated layout's in-memory privacy context; never persist the preference or treat visual masking as access control.
+- Monthly analytics use the security-invoker monthly_finance_analytics RPC, scoped to the caller or a member's chosen group, so summaries cover all entries rather than a capped list; savings is income minus expenses.

@@ -9,6 +9,7 @@ import { Input } from "@/components/ui/input";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Link } from "@tanstack/react-router";
 import { Progress } from "@/components/ui/progress";
+import { useMonthlyAnalytics } from "@/components/money/monthly-analytics";
 import { PrivateValue } from "@/components/money/privacy";
 
 export type Entry = {
@@ -150,12 +151,16 @@ export function MonthlyComparison({ entries, previousEntries }: { entries: Entry
   );
 }
 
-export function SummaryCards({ entries }: { entries: Entry[] }) {
-  const t = totals(entries);
+export function SummaryCards({ entries, userId, groupId, month }: { entries: Entry[]; userId?: string; groupId?: string; month?: string }) {
+  const analytics = useMonthlyAnalytics(userId, groupId);
+  if (userId && analytics.isPending) return <p>Loading monthly totals…</p>;
+  if (userId && analytics.isError) return <p role="alert">Monthly totals could not be loaded.</p>;
+  const row = analytics.data?.find(item => item.month === month);
+  const t = userId ? { income: row?.income ?? 0, expense: row?.expense ?? 0, balance: row?.savings ?? 0 } : totals(entries);
   const items = [
     { label: "Total income", value: t.income, icon: TrendingUp, cls: "text-income" },
     { label: "Total expenses", value: t.expense, icon: TrendingDown, cls: "text-expense" },
-    { label: "Remaining income", value: t.balance, icon: Wallet, cls: t.balance >= 0 ? "text-foreground" : "text-expense" },
+    { label: "Savings", value: t.balance, icon: Wallet, cls: t.balance >= 0 ? "text-foreground" : "text-expense" },
   ];
   return (
     <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
@@ -1018,12 +1023,17 @@ export function groupLabel(ids: string[], groups: Group[]) {
 export function QueryPanel({
   entries,
   memberNames,
+  userId,
+  groupId,
   mode = "personal",
 }: {
   entries: Entry[];
   memberNames?: Record<string, string>;
+  userId?: string;
+  groupId?: string;
   mode?: "personal" | "business" | "family";
 }) {
+  const analytics = useMonthlyAnalytics(userId, groupId);
   const [question, setQuestion] = useState("");
   const [answer, setAnswer] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
@@ -1034,12 +1044,37 @@ export function QueryPanel({
     if (!question.trim()) return;
     setLoading(true);
     setAnswer(null);
-    // Simulate AI thinking
-    await new Promise((r) => setTimeout(r, 500));
-    const { parseQuery, answerQuery } = await import("@/lib/query-parser");
-    const intent = parseQuery(question, mode);
-    const response = answerQuery(intent, entries, { ...(memberNames ? { memberNames } : {}), mode });
-    setAnswer(response);
+    try {
+      const { parseQuery, answerQuery } = await import("@/lib/query-parser");
+      const intent = parseQuery(question, mode);
+      const result = userId ? await analytics.refetch() : null;
+      if (result?.isError) throw new Error("Monthly analytics could not be loaded. Please try again.");
+      let questionEntries = entries;
+      const aggregateAnswer = ["monthly_summary", "monthly_history", "monthly_comparison", "total_savings", "total_income", "total_spent"].includes(intent.type) && !("category" in intent && intent.category) && intent.type !== "unknown" && (intent.period === "month" || intent.period === "last_month" || intent.month);
+      if (userId && intent.type !== "unknown" && !aggregateAnswer) {
+        const now = new Date();
+        const targetMonth = intent.month ?? (intent.period === "last_month" ? previousMonth(thisMonth()) : thisMonth());
+        let { start, end } = monthRange(targetMonth);
+        if (!intent.month && ["today", "week", "year"].includes(intent.period)) {
+          end = new Date(now.getTime() + 86400000).toISOString().slice(0, 10);
+          start = intent.period === "year" ? `${now.getFullYear()}-01-01` : intent.period === "week" ? new Date(now.getTime() - 7 * 86400000).toISOString().slice(0, 10) : now.toISOString().slice(0, 10);
+        }
+        questionEntries = [];
+        for (let offset = 0; ; ) {
+          let query = supabase.from("entries").select(groupId ? "*, entry_groups!inner(group_id)" : "*").gte("entry_date", start).lt("entry_date", end).order("entry_date").order("id").range(offset, offset + 499);
+          query = groupId ? query.eq("entry_groups.group_id", groupId) : query.eq("user_id", userId);
+          const { data, error } = await query;
+          if (error) throw error;
+          if (!data?.length) break;
+          questionEntries.push(...data as unknown as Entry[]);
+          offset += data.length;
+        }
+      }
+      const response = answerQuery(intent, questionEntries, { ...(memberNames ? { memberNames } : {}), ...(result?.data ? { monthlySummaries: result.data } : {}), mode });
+      setAnswer(response);
+    } catch {
+      setAnswer("Your analytics could not be loaded. Please try again.");
+    }
     setLoading(false);
   }
 
@@ -1074,12 +1109,12 @@ export function QueryPanel({
     ? ['"What is my shop\'s profit today?"', '"How much did I sell this week?"', '"Show me expense breakdown this month"']
     : mode === "family"
     ? ['"How much did we spend this week?"', '"What did John spend on groceries?"', '"Show family spending by category"']
-    : ['"How much did I spend this week?"', '"What was my highest expense this month?"', '"Show me spending by category"'];
+    : ['"Show current month analytics"', '"Show last month analytics"', '"Show every month analytics"'];
 
   return (
     <div className="min-w-0 border-t pt-4">
       <h3 className="font-display text-lg font-semibold">Ask your money</h3>
-      <p className="mt-1 text-sm text-muted-foreground">Type or speak a question about your finances.</p>
+      <p className="mt-1 text-sm text-muted-foreground">Type or speak a question. Ask for current month, last month, savings, or every month’s analytics.</p>
       <div className="mt-3 flex gap-2">
   <div className="relative min-w-0 flex-grow">
     <Input
